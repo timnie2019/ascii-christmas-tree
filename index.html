@@ -1,0 +1,4110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D ASCII Christmas Tree</title>
+  <meta name="description" content="Interactive 3D ASCII Christmas tree with 360° free rotation, fancy decorations, camera-to-ASCII gift drops, and beat-reactive holiday lights." />
+  <meta property="og:title" content="3D ASCII Christmas Tree" />
+  <meta property="og:description" content="Spin the 3D ASCII tree, drop gifts from your camera, play Last Christmas, and share your custom holiday greeting!" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="3D ASCII Christmas Tree" />
+  <meta name="twitter:description" content="Interactive 3D ASCII Christmas tree with free rotation, fancy decorations, camera gift drops &amp; music." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1120'/%3E%3Cpolygon points='32,8 14,34 24,34 10,50 54,50 40,34 50,34' fill='%2322c55e'/%3E%3Crect x='28' y='50' width='8' height='8' fill='%2392400e'/%3E%3Ccircle cx='32' cy='9' r='4' fill='%23facc15'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #0b1120;
+      --content: #0f172a;
+      --card: #11192c;
+      --card-border: #22304a;
+      --border: #24324d;
+      --foreground: #e5ecf6;
+      --muted-foreground: #94a3b8;
+      --primary: #e11d48;
+      --primary-foreground: #fff1f2;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --accent: #f59e0b;
+      --link: #38bdf8;
+      --warning: #fbbf24;
+    }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; }
+  </style>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+    }
+    canvas#treeCanvas {
+      touch-action: none;
+      cursor: grab;
+      display: block;
+    }
+    canvas#treeCanvas.dragging {
+      cursor: grabbing;
+    }
+    /* Custom subtle scrollbar */
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    input[type="range"] {
+      height: 4px;
+    }
+    .chip-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    @keyframes fadeOutHint {
+      0%, 75% { opacity: 1; }
+      100% { opacity: 0.35; }
+    }
+    .hint-pulse {
+      animation: fadeOutHint 5s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-4 py-3 flex flex-col gap-3">
+    <!-- Top Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[var(--background)] border border-[var(--border)] flex items-center justify-center font-mono text-sm shrink-0 text-[var(--warning)]" aria-hidden="true">*</div>
+        <div class="min-w-0">
+          <h1 class="text-sm font-semibold leading-tight truncate">3D ASCII Christmas Tree</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate">
+            Drag to rotate freely · Shift+drag or Q/E to roll · Scroll to zoom
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Angle Readout -->
+        <div class="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
+          <span>Y:<strong id="readYaw" class="text-[var(--foreground)] font-medium">0°</strong></span>
+          <span>P:<strong id="readPitch" class="text-[var(--foreground)] font-medium">0°</strong></span>
+          <span>R:<strong id="readRoll" class="text-[var(--foreground)] font-medium">0°</strong></span>
+          <span class="text-[var(--border)]">|</span>
+          <span>Z:<strong id="readZoom" class="text-[var(--foreground)] font-medium">1.0x</strong></span>
+        </div>
+
+        <button id="btnOpenDrop" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition flex items-center gap-1.5">
+          <span aria-hidden="true">🎁</span>
+          <span>Drop Gift</span>
+          <span id="headerDropBadge" class="hidden px-1.5 py-0 rounded-full text-[10px] font-mono bg-[var(--background)] text-[var(--foreground)]">0</span>
+        </button>
+
+        <button id="btnHeaderMusic" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition flex items-center gap-1.5" title="Holiday Soundtrack &amp; Beat Sync">
+          <span id="headerMusicDot" class="inline-block w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span id="headerMusicLabel">Music</span>
+        </button>
+
+        <button id="btnSpin" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:opacity-90 transition flex items-center gap-1.5 chip-active">
+          <span id="spinDot" class="inline-block w-1.5 h-1.5 rounded-full bg-current"></span>
+          <span>Spin</span>
+        </button>
+
+        <button id="btnShareLink" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition flex items-center gap-1.5" title="Copy shareable link with your current tree &amp; greeting">
+          <span aria-hidden="true">🔗</span>
+          <span>Share</span>
+        </button>
+
+        <button id="btnCopy" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">
+          Copy ASCII
+        </button>
+
+        <button id="btnReset" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">
+          Reset
+        </button>
+
+        <button id="btnTogglePanel" type="button" class="lg:hidden px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">
+          Decor
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-3 items-start">
+      <!-- Viewport Card -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
+        <div id="viewportWrap" class="relative w-full h-[540px] sm:h-[640px] lg:h-[700px] overflow-hidden select-none">
+          <canvas id="treeCanvas" class="w-full h-full"></canvas>
+
+          <!-- Top-left HUD badge -->
+          <div class="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-1.5 text-xs font-mono">
+            <span id="hudMode" class="px-2 py-0.5 rounded-md border backdrop-blur-sm">Vibrant Glow</span>
+            <span id="hudStats" class="px-2 py-0.5 rounded-md border backdrop-blur-sm tabular-nums">0 pts</span>
+          </div>
+
+          <!-- Interactive Drag Hint -->
+          <div id="dragHint" class="pointer-events-none absolute top-3 right-3 px-2.5 py-1 rounded-md border backdrop-blur-sm text-xs hint-pulse hidden sm:block">
+            360° Trackball · Double-click to reset
+          </div>
+
+          <!-- Copy Toast -->
+          <div id="toast" class="pointer-events-none absolute bottom-14 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg text-xs font-medium border shadow-sm opacity-0 transition-opacity duration-200">
+            Copied ASCII frame to clipboard
+          </div>
+
+          <!-- Bottom Preset & Zoom Bar -->
+          <div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div class="pointer-events-auto flex items-center gap-1 p-1 rounded-lg border backdrop-blur-sm overflow-x-auto max-w-full" id="presetBar">
+              <button data-preset="front" class="preset-btn px-2 py-1 rounded text-xs font-medium whitespace-nowrap transition">Front</button>
+              <button data-preset="hero" class="preset-btn px-2 py-1 rounded text-xs font-medium whitespace-nowrap transition">Hero Low</button>
+              <button data-preset="top" class="preset-btn px-2 py-1 rounded text-xs font-medium whitespace-nowrap transition">Star Top</button>
+              <button data-preset="under" class="preset-btn px-2 py-1 rounded text-xs font-medium whitespace-nowrap transition">Under Boughs</button>
+              <button data-preset="side" class="preset-btn px-2 py-1 rounded text-xs font-medium whitespace-nowrap transition">Tilt</button>
+            </div>
+
+            <div class="pointer-events-auto flex items-center gap-1.5 px-2 py-1 rounded-lg border backdrop-blur-sm" id="zoomBar">
+              <button id="btnZoomOut" type="button" class="w-6 h-6 rounded flex items-center justify-center text-sm font-mono hover:opacity-80" aria-label="Zoom out">-</button>
+              <input id="sliderZoom" type="range" min="0.55" max="2.2" step="0.02" value="1.05" class="w-20 sm:w-24 accent-[var(--primary)]" aria-label="Zoom level" />
+              <button id="btnZoomIn" type="button" class="w-6 h-6 rounded flex items-center justify-center text-sm font-mono hover:opacity-80" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Side Controls Panel -->
+      <aside id="controlPanel" class="hidden lg:flex flex-col gap-3 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 lg:max-h-[700px] lg:overflow-y-auto thin-scroll">
+        <!-- Light Show Mode -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Light Show</h2>
+            <span id="lightLabel" class="text-xs font-mono text-[var(--foreground)]">Rainbow</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5" id="lightModes">
+            <button data-light="warm" class="light-btn px-2 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-left transition">Warm Classic</button>
+            <button data-light="rainbow" class="light-btn px-2 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-left transition chip-active">Rainbow Wave</button>
+            <button data-light="candycane" class="light-btn px-2 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-left transition">Candy Chase</button>
+            <button data-light="aurora" class="light-btn px-2 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-left transition">Aurora Pulse</button>
+            <button data-light="twinkle" class="light-btn px-2 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-left transition">Starlight</button>
+            <button data-light="fireplace" class="light-btn px-2 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-left transition">Fireplace</button>
+          </div>
+        </div>
+
+        <hr class="border-[var(--border)]" />
+
+        <!-- Color Style & Charset -->
+        <div class="space-y-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">ASCII Style</h2>
+          <div class="flex flex-wrap gap-1.5" id="colorStyles">
+            <button data-style="vibrant" class="style-btn px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition chip-active">Vibrant</button>
+            <button data-style="crt" class="style-btn px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition">CRT Green</button>
+            <button data-style="amber" class="style-btn px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition">Amber</button>
+            <button data-style="blueprint" class="style-btn px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition">Frost</button>
+            <button data-style="mono" class="style-btn px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition">Mono</button>
+          </div>
+          <div class="flex items-center gap-1.5 pt-1" id="charsetBtns">
+            <button data-charset="rich" class="charset-btn flex-1 px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition chip-active">Rich</button>
+            <button data-charset="classic" class="charset-btn flex-1 px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition">Pure ASCII</button>
+            <button data-charset="minimal" class="charset-btn flex-1 px-2 py-1 rounded-md border border-[var(--border)] text-xs font-medium transition">Sparkle</button>
+          </div>
+        </div>
+
+        <hr class="border-[var(--border)]" />
+
+        <!-- Fancy Decorations Toggles -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Decorations</h2>
+            <div class="flex items-center gap-2 text-xs">
+              <button id="btnAllDecor" type="button" class="text-[var(--link)] hover:underline">All</button>
+              <button id="btnClearDecor" type="button" class="text-[var(--muted-foreground)] hover:underline">Minimal</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 text-xs" id="decorList">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <hr class="border-[var(--border)]" />
+
+        <!-- Sliders -->
+        <div class="space-y-2.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Tuning</h2>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-[var(--muted-foreground)]">Spin Speed</span>
+              <span id="valSpeed" class="font-mono tabular-nums">0.35</span>
+            </div>
+            <input id="sliderSpeed" type="range" min="-1.5" max="1.5" step="0.05" value="0.35" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-[var(--muted-foreground)]">Glow Intensity</span>
+              <span id="valGlow" class="font-mono tabular-nums">0.85</span>
+            </div>
+            <input id="sliderGlow" type="range" min="0" max="1.6" step="0.05" value="0.85" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-[var(--muted-foreground)]">Font Density</span>
+              <span id="valFont" class="font-mono tabular-nums">12px</span>
+            </div>
+            <input id="sliderFont" type="range" min="8" max="18" step="1" value="12" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-[var(--muted-foreground)]">Snowfall</span>
+              <span id="valSnow" class="font-mono tabular-nums">160</span>
+            </div>
+            <input id="sliderSnow" type="range" min="0" max="320" step="20" value="160" class="w-full accent-[var(--primary)]" />
+          </label>
+        </div>
+
+        <hr class="border-[var(--border)]" />
+
+        <!-- Camera Gift Drop Section -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Air-Drop Gifts</h2>
+            <span id="droppedCountLabel" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">0 dropped</span>
+          </div>
+          <div class="flex gap-1.5">
+            <button id="btnPanelDrop" type="button" class="flex-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition">
+              Camera Drop
+            </button>
+            <button id="btnQuickSample" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition" title="Drop a quick sample ASCII gift">
+              + Test
+            </button>
+            <button id="btnClearDropped" type="button" class="px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] transition" title="Clear dropped gifts">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-[var(--border)]" />
+
+        <!-- Holiday Soundtrack & Beat Sync -->
+        <div id="musicSection" class="space-y-2 rounded-lg transition">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Last Christmas</h2>
+            <span id="musicStatus" class="text-[11px] font-mono text-[var(--muted-foreground)]">Idle</span>
+          </div>
+
+          <!-- Official Streaming Quick-Launch Links -->
+          <div class="grid grid-cols-3 gap-1">
+            <a href="https://open.spotify.com/search/Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-1.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium text-center transition truncate">Spotify</a>
+            <a href="https://www.youtube.com/watch?v=E8gmARGvPlI" target="_blank" rel="noopener noreferrer" class="px-1.5 py-1.5 rounded-md border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-[11px] font-semibold text-center transition truncate" title="Open Wham! - Last Christmas on YouTube">YouTube ▶</a>
+            <a href="https://music.apple.com/us/search?term=Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-1.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium text-center transition truncate">Apple</a>
+          </div>
+          <!-- Embedded Auto-Play YouTube Mini-Player (Wham! - Last Christmas) -->
+          <div id="ytPlayerWrap" class="space-y-1.5">
+            <div class="flex items-center gap-1">
+              <button id="btnYtSound" type="button" class="flex-1 px-2 py-1 rounded-md border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-[11px] font-semibold transition truncate">
+                Play w/ Sound
+              </button>
+              <button id="btnYtStop" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium transition">
+                Stop
+              </button>
+              <button id="btnYtToggleVis" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] text-[var(--muted-foreground)] transition">
+                Hide
+              </button>
+            </div>
+            <div id="ytFrameBox" class="w-full aspect-video rounded-lg overflow-hidden border border-[var(--border)] bg-black">
+              <iframe id="ytIframe" class="w-full h-full border-0" title="Wham! - Last Christmas (Official Video)" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+            </div>
+            <p id="ytOriginHint" class="hidden text-[10px] text-[var(--muted-foreground)] leading-snug">
+              Tip: If YouTube shows Error 153 on <span class="font-mono">file://</span>, serve with <span class="font-mono">python3 -m http.server 8000</span> and open <span class="font-mono">http://localhost:8000</span>.
+            </p>
+          </div>
+
+          <!-- Local Audio + Mic Sync Buttons -->
+          <div class="flex gap-1.5">
+            <label class="flex-1 px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium text-center cursor-pointer transition truncate" title="Load your local MP3/M4A/WAV file">
+              Load MP3/Audio
+              <input id="inputAudioFile" type="file" accept="audio/*" class="hidden" />
+            </label>
+            <button id="btnMicSync" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium transition" title="Sync lights to speakers via microphone">
+              Mic Sync
+            </button>
+          </div>
+
+          <!-- Track Playback Controls (shown when local audio loaded) -->
+          <div id="audioPlayerBox" class="hidden space-y-1.5 p-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+            <div class="flex items-center justify-between gap-1.5">
+              <button id="btnAudioPlay" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium shrink-0">Play</button>
+              <span id="audioTrackName" class="text-[11px] font-mono truncate text-[var(--foreground)] flex-1">No track</span>
+              <button id="btnAudioLoop" type="button" class="px-1.5 py-1 rounded border border-[var(--border)] text-[10px] font-mono chip-active shrink-0" title="Toggle Loop">Loop</button>
+            </div>
+            <input id="audioSeek" type="range" min="0" max="100" step="0.1" value="0" class="w-full accent-[var(--primary)]" aria-label="Seek audio" />
+            <div class="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-[var(--muted-foreground)]">
+              <span id="audioTime">0:00 / 0:00</span>
+              <label class="flex items-center gap-1">
+                <span>Vol</span>
+                <input id="audioVol" type="range" min="0" max="1" step="0.05" value="0.75" class="w-14 accent-[var(--primary)]" aria-label="Volume" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Live ASCII Beat Visualizer & Notice -->
+          <div id="musicVizRow" class="flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-[var(--background)] border border-[var(--border)] font-mono text-xs">
+            <span id="asciiEq" class="tracking-widest text-[var(--warning)] select-none" aria-label="Audio visualizer">▁▁▁▁▁▁▁▁▁▁▁▁</span>
+            <label class="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] cursor-pointer shrink-0">
+              <input id="chkBeatReact" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>React</span>
+            </label>
+          </div>
+          <div id="micNotice" class="hidden text-[11px] text-[var(--muted-foreground)] leading-snug"></div>
+        </div>
+
+        <hr class="border-[var(--border)]" />
+
+        <!-- Actions & Keys -->
+        <div class="space-y-2">
+          <div class="flex gap-2">
+            <button id="btnShuffle" type="button" class="flex-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition">
+              Shuffle Ornaments
+            </button>
+            <button id="btnGreet" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition chip-active">
+              Greeting
+            </button>
+          </div>
+          <input id="inputGreeting" type="text" maxlength="38" value="MERRY CHRISTMAS" placeholder="Custom greeting for friends..." class="w-full px-2.5 py-1.5 rounded-lg text-xs font-mono bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" aria-label="Custom greeting text" />
+        </div>
+
+        <div class="text-xs text-[var(--muted-foreground)] leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-lg p-2.5 font-mono">
+          <div>Drag: 360° Free Orbit</div>
+          <div>Shift+Drag / Q,E: Roll</div>
+          <div>Arrows / WASD: Nudge</div>
+          <div>Space: Spin · R: Reset</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Camera Gift Drop Modal -->
+  <div id="dropModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" style="background: rgba(5, 8, 17, 0.72); backdrop-filter: blur(4px);">
+    <div id="dropModalCard" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto thin-scroll bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-xl p-4 space-y-3">
+      <!-- Modal Header -->
+      <div class="flex items-start justify-between gap-3 pb-2 border-b border-[var(--border)]">
+        <div class="min-w-0">
+          <h2 class="text-sm font-semibold leading-tight">Drop Gift from Camera</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+            Hold any object inside the box (or upload a photo) — it becomes a 3D ASCII sculpture that falls &amp; bounces under the tree.
+          </p>
+        </div>
+        <button id="btnCloseDrop" type="button" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium shrink-0">
+          Close
+        </button>
+      </div>
+
+      <!-- Camera Notice Banner (if blocked / unavailable) -->
+      <div id="camNotice" class="hidden rounded-xl border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs text-[var(--muted-foreground)] flex flex-wrap items-center justify-between gap-2">
+        <span id="camNoticeText">Camera unavailable in this view. Use Upload Photo or Sample Gifts below, or open the standalone HTML file in Chrome/Safari.</span>
+        <button id="btnRetryCam" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium hover:bg-[var(--secondary)]">
+          Retry Cam
+        </button>
+      </div>
+
+      <!-- Two-pane Preview: Live Camera + Live 3D ASCII Sculpture -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- Left: Camera / Image Feed -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium text-[var(--muted-foreground)]">Camera / Source</span>
+            <span id="bgStatus" class="font-mono text-[11px] text-[var(--muted-foreground)]">Auto BG mode</span>
+          </div>
+          <div id="camWrap" class="relative w-full aspect-[4/3] rounded-xl overflow-hidden border border-[var(--border)] bg-black flex items-center justify-center">
+            <video id="camVideo" autoplay playsinline muted class="hidden w-full h-full object-cover" style="transform: scaleX(-1);"></video>
+            <canvas id="camOverlay" class="w-full h-full object-contain"></canvas>
+            <!-- Countdown Overlay -->
+            <div id="countdownOverlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center" style="background: rgba(0,0,0,0.45);">
+              <span id="countdownNum" class="font-mono text-6xl font-bold text-white drop-shadow-lg">3</span>
+            </div>
+            <!-- Placeholder when no cam/image -->
+            <div id="camPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-center p-4 gap-2 text-xs" style="background: rgba(10,15,28,0.88); color: #cbd5e1;">
+              <div class="font-mono text-lg opacity-80">[ o ]</div>
+              <div>Start your webcam, upload an image, or pick a sample below</div>
+            </div>
+          </div>
+          <!-- Source Quick Buttons -->
+          <div class="flex flex-wrap gap-1.5">
+            <button id="btnStartCam" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium transition">
+              Start Camera
+            </button>
+            <button id="btnSnapBg" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium transition" title="Step aside and snap empty background for cleaner cutout">
+              Snap Empty BG
+            </button>
+            <button id="btnClearBg" type="button" class="hidden px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs text-[var(--muted-foreground)] transition">
+              Clear BG
+            </button>
+            <label class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium transition cursor-pointer">
+              Upload Photo
+              <input id="inputUploadImg" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Right: Live 3D ASCII Sculpture Preview -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium text-[var(--muted-foreground)]">3D ASCII Sculpture Preview</span>
+            <span id="previewVoxelStats" class="font-mono text-[11px] tabular-nums text-[var(--muted-foreground)]">0 pts</span>
+          </div>
+          <div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden border border-[var(--border)]" style="background: #070b14;">
+            <canvas id="giftPreviewCanvas" class="w-full h-full block"></canvas>
+            <div class="pointer-events-none absolute bottom-2 right-2 px-1.5 py-0.5 rounded font-mono text-[10px]" style="background: rgba(13,21,40,0.72); color: #94a3b8; border: 1px solid rgba(148,163,184,0.2);">
+              3D auto-orbit
+            </div>
+          </div>
+          <!-- Sample Shapes Strip -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs text-[var(--muted-foreground)] mr-0.5">Samples:</span>
+            <button data-sample="heart" class="sample-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs transition">Heart</button>
+            <button data-sample="mug" class="sample-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs transition">Cocoa Mug</button>
+            <button data-sample="duck" class="sample-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs transition">Duck</button>
+            <button data-sample="box" class="sample-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs transition">Star Box</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Conversion Tuning Controls -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs">
+        <label class="flex items-center justify-between gap-2 sm:col-span-2 lg:col-span-1">
+          <span class="flex items-center gap-2 cursor-pointer">
+            <input id="chkRemoveBg" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>Remove BG</span>
+          </span>
+          <span class="flex items-center gap-2 cursor-pointer">
+            <input id="chkGiftBow" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>Bow</span>
+          </span>
+        </label>
+
+        <label class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Cutout Sens.</span>
+            <span id="valBgThresh" class="font-mono tabular-nums">42</span>
+          </div>
+          <input id="sliderBgThresh" type="range" min="14" max="125" step="2" value="42" class="w-full accent-[var(--primary)]" />
+        </label>
+
+        <label class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">3D Depth</span>
+            <span id="valGiftDepth" class="font-mono tabular-nums">0.26</span>
+          </div>
+          <input id="sliderGiftDepth" type="range" min="0.06" max="0.52" step="0.02" value="0.26" class="w-full accent-[var(--primary)]" />
+        </label>
+
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[var(--muted-foreground)]">Size</span>
+          <div class="flex gap-1" id="giftSizeBtns">
+            <button data-size="0.42" class="gsize-btn px-2 py-1 rounded border border-[var(--border)] text-xs transition">S</button>
+            <button data-size="0.56" class="gsize-btn px-2 py-1 rounded border border-[var(--border)] text-xs transition chip-active">M</button>
+            <button data-size="0.72" class="gsize-btn px-2 py-1 rounded border border-[var(--border)] text-xs transition">L</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Drop Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span class="text-xs text-[var(--muted-foreground)]">
+          Tip: You can drop multiple gifts — they tumble, bounce, and scatter around the tree skirt!
+        </span>
+        <div class="flex items-center gap-2">
+          <button id="btnTimerDrop" type="button" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-semibold transition">
+            3s Countdown Drop
+          </button>
+          <button id="btnCaptureDrop" type="button" class="px-4 py-2 rounded-lg border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-semibold transition">
+            Capture &amp; Drop!
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // SEEDED RNG
+      // ============================================================
+      function mulberry32(a) {
+        return function () {
+          let t = (a += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // ============================================================
+      // QUATERNION MATH (True Gimbal-Lock-Free 3D Rotation)
+      // ============================================================
+      const Q = {
+        id: () => [0, 0, 0, 1],
+        norm(q) {
+          const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+          return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+        },
+        mul(a, b) {
+          return [
+            a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+            a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+            a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+          ];
+        },
+        fromAxisAngle(ax, ay, az, rad) {
+          const h = rad * 0.5;
+          const s = Math.sin(h);
+          const l = Math.hypot(ax, ay, az) || 1;
+          return [(ax / l) * s, (ay / l) * s, (az / l) * s, Math.cos(h)];
+        },
+        toMatrix(q) {
+          const [x, y, z, w] = q;
+          const xx = x * x, yy = y * y, zz = z * z;
+          const xy = x * y, xz = x * z, yz = y * z;
+          const wx = w * x, wy = w * y, wz = w * z;
+          return [
+            1 - 2 * (yy + zz), 2 * (xy - wz), 2 * (xz + wy),
+            2 * (xy + wz), 1 - 2 * (xx + zz), 2 * (yz - wx),
+            2 * (xz - wy), 2 * (yz + wx), 1 - 2 * (xx + yy),
+          ];
+        },
+        slerp(a, b, t) {
+          let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+          let b2 = b;
+          if (dot < 0) {
+            dot = -dot;
+            b2 = [-b[0], -b[1], -b[2], -b[3]];
+          }
+          if (dot > 0.9995) {
+            return Q.norm([
+              a[0] + t * (b2[0] - a[0]),
+              a[1] + t * (b2[1] - a[1]),
+              a[2] + t * (b2[2] - a[2]),
+              a[3] + t * (b2[3] - a[3]),
+            ]);
+          }
+          const th0 = Math.acos(dot);
+          const th = th0 * t;
+          const sin0 = Math.sin(th0);
+          const s0 = Math.cos(th) - (dot * Math.sin(th)) / sin0;
+          const s1 = Math.sin(th) / sin0;
+          return [
+            s0 * a[0] + s1 * b2[0],
+            s0 * a[1] + s1 * b2[1],
+            s0 * a[2] + s1 * b2[2],
+            s0 * a[3] + s1 * b2[3],
+          ];
+        },
+        toEulerDeg(q) {
+          const [x, y, z, w] = q;
+          const sinp = 2 * (w * x - y * z);
+          const pitch = Math.abs(sinp) >= 1 ? Math.sign(sinp) * 90 : (Math.asin(sinp) * 180) / Math.PI;
+          const yaw = (Math.atan2(2 * (w * y + x * z), 1 - 2 * (x * x + y * y)) * 180) / Math.PI;
+          const roll = (Math.atan2(2 * (w * z + x * y), 1 - 2 * (x * x + z * z)) * 180) / Math.PI;
+          return { yaw: Math.round(yaw), pitch: Math.round(pitch), roll: Math.round(roll) };
+        },
+      };
+
+      // ============================================================
+      // STATE & CONFIG
+      // ============================================================
+      const DECOR_META = [
+        { key: 'star', label: 'Star Topper' },
+        { key: 'lights', label: 'Fairy Lights' },
+        { key: 'baubles', label: 'Glass Baubles' },
+        { key: 'tinsel', label: 'Gold Tinsel' },
+        { key: 'ribbons', label: 'Crimson Ribbon' },
+        { key: 'canes', label: 'Candy Canes' },
+        { key: 'bells', label: 'Golden Bells' },
+        { key: 'icicles', label: 'Icicles' },
+        { key: 'frost', label: 'Snow Frost' },
+        { key: 'gifts', label: 'Gifts & Skirt' },
+        { key: 'snowman', label: 'Snowman' },
+        { key: 'lantern', label: 'Glow Lantern' },
+        { key: 'comet', label: 'Magic Comet' },
+        { key: 'snow', label: 'Falling Snow' },
+      ];
+
+      const state = {
+        seed: 20261225,
+        quat: Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, 0.14), Q.fromAxisAngle(0, 1, 0, -0.35))),
+        targetQuat: null,
+        velX: 0,
+        velY: 0,
+        velZ: 0,
+        zoom: 1.05,
+        autoSpin: true,
+        spinSpeed: 0.35,
+        glowIntensity: 0.85,
+        fontSize: 12,
+        snowCount: 160,
+        lightMode: 'rainbow',
+        colorStyle: 'vibrant',
+        charset: 'rich',
+        showGreeting: true,
+        decor: {
+          star: true,
+          lights: true,
+          baubles: true,
+          tinsel: true,
+          ribbons: true,
+          canes: true,
+          bells: true,
+          icicles: true,
+          frost: true,
+          gifts: true,
+          snowman: true,
+          lantern: true,
+          comet: true,
+          snow: true,
+        },
+      };
+
+      const CHARSETS = {
+        rich: {
+          foliage: ['.', ',', ':', ';', '^', '*', '+', 'v', '%', '#', '&', '@'],
+          star: ['✦', '*', '✧', '+', '★', '·'],
+          bauble: ['●', '◉', 'O', '@', 'o'],
+          tinsel: ['~', '≈', '*', '°', '·'],
+          bead: ['•', 'o', '°', '·'],
+          ribbon: ['#', '=', '═', '╬', '░'],
+          cane: ['/', 'I', '§', 'J', '7'],
+          bell: ['▲', 'A', 'U', '∩', 'o'],
+          icicle: ['|', '!', ':', 'v', 'ˈ', '·'],
+          snow: ['❄', '*', '✶', '·', '.'],
+          gift: ['.', ':', '-', '=', '+', '#', '%', '@'],
+          wood: ['.', ':', '|', 'H', '#', 'I'],
+          frost: ['~', '`', "'", '*', '·'],
+        },
+        classic: {
+          foliage: ['.', ',', ':', ';', '^', '*', '+', 'x', '%', '#', '&', '@'],
+          star: ['*', '+', 'X', 'x', '|', '-'],
+          bauble: ['O', '0', '@', 'o', 'Q'],
+          tinsel: ['~', '-', '=', '*', '+'],
+          bead: ['o', 'O', '.', ':'],
+          ribbon: ['#', '=', '%', 'X', 'H'],
+          cane: ['/', 'J', 'I', '7', '1'],
+          bell: ['^', 'A', 'U', 'n', 'o'],
+          icicle: ['|', '!', ':', 'v', "'", '.'],
+          snow: ['*', '+', '.', "'", '`'],
+          gift: ['.', ':', '-', '=', '+', '#', '%', '@'],
+          wood: ['.', ':', '|', 'H', '#', 'I'],
+          frost: ['.', "'", '`', '^', '*'],
+        },
+        minimal: {
+          foliage: ['·', '.', ':', '∴', '*', '✦', '✧', '◈', '❖', '◆'],
+          star: ['✦', '✧', '★', '✶', '·'],
+          bauble: ['●', '◎', '◉', '○', '°'],
+          tinsel: ['·', '°', '∘', '✦', '~'],
+          bead: ['°', '•', '·', '∘'],
+          ribbon: ['◆', '◇', '▪', '•', '·'],
+          cane: ['/', '┃', '╭', '╮', '·'],
+          bell: ['▴', '▲', '●', '°'],
+          icicle: ['╷', '│', '↓', '·', "'"],
+          snow: ['❄', '❅', '·', '°', '✦'],
+          gift: ['·', ':', '▪', '▫', '◾', '■'],
+          wood: ['·', '│', '┃', '║', '█'],
+          frost: ['·', '°', '˚', '˙', '✦'],
+        },
+      };
+
+      const STYLES = {
+        vibrant: {
+          label: 'Vibrant Glow',
+          bg: () => '#070b14',
+          bgGrad: () => ['#0d1528', '#050811'],
+          hudBg: 'rgba(13, 21, 40, 0.72)',
+          hudBorder: 'rgba(148, 163, 184, 0.25)',
+          hudText: '#e2e8f0',
+          monoTint: null,
+        },
+        crt: {
+          label: 'CRT Green',
+          bg: () => '#030d06',
+          bgGrad: () => ['#071c0d', '#020804'],
+          hudBg: 'rgba(4, 24, 11, 0.78)',
+          hudBorder: 'rgba(52, 211, 153, 0.35)',
+          hudText: '#86efac',
+          monoTint: (lum, type) => {
+            const g = Math.min(255, Math.round(70 + lum * 185));
+            const r = Math.round(lum > 0.85 ? (lum - 0.85) * 900 : lum * 28);
+            const b = Math.round(type === 'star' || type === 'light' ? 95 + lum * 80 : 35 + lum * 60);
+            return [r, g, b];
+          },
+        },
+        amber: {
+          label: 'Amber CRT',
+          bg: () => '#0d0802',
+          bgGrad: () => ['#1b1104', '#080401'],
+          hudBg: 'rgba(28, 17, 4, 0.78)',
+          hudBorder: 'rgba(251, 191, 36, 0.35)',
+          hudText: '#fcd34d',
+          monoTint: (lum) => {
+            const r = Math.min(255, Math.round(95 + lum * 160));
+            const g = Math.min(255, Math.round(50 + lum * 155));
+            const b = Math.round(lum > 0.9 ? (lum - 0.9) * 1400 : 15 + lum * 35);
+            return [r, g, b];
+          },
+        },
+        blueprint: {
+          label: 'Frost',
+          bg: () => '#071324',
+          bgGrad: () => ['#0f2544', '#040b16'],
+          hudBg: 'rgba(10, 29, 54, 0.76)',
+          hudBorder: 'rgba(125, 211, 252, 0.35)',
+          hudText: '#bae6fd',
+          monoTint: (lum, type) => {
+            const bright = type === 'star' || type === 'light' || type === 'snow' || type === 'icicle';
+            const r = Math.min(255, Math.round((bright ? 155 : 65) + lum * 100));
+            const g = Math.min(255, Math.round((bright ? 210 : 145) + lum * 45));
+            const b = Math.min(255, Math.round(180 + lum * 75));
+            return [r, g, b];
+          },
+        },
+        mono: {
+          label: 'Crisp Mono',
+          bg: () => (document.documentElement.classList.contains('light') ? '#f8fafc' : '#09090b'),
+          bgGrad: () => (document.documentElement.classList.contains('light') ? ['#f8fafc', '#e2e8f0'] : ['#111114', '#070709']),
+          hudBg: 'rgba(128, 128, 128, 0.14)',
+          hudBorder: 'rgba(128, 128, 128, 0.32)',
+          hudText: null,
+          monoTint: (lum) => {
+            const isLight = document.documentElement.classList.contains('light');
+            const v = isLight ? Math.round(170 - lum * 155) : Math.round(75 + lum * 180);
+            return [v, v, v];
+          },
+        },
+      };
+
+      const LIGHT_NAMES = {
+        warm: 'Warm Classic',
+        rainbow: 'Rainbow',
+        candycane: 'Candy Chase',
+        aurora: 'Aurora',
+        twinkle: 'Starlight',
+        fireplace: 'Fireplace',
+      };
+
+      // ============================================================
+      // COLOR HELPERS
+      // ============================================================
+      function hslToRgb(h, s, l) {
+        h = ((h % 360) + 360) % 360;
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+        const m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        if (h < 60) { r = c; g = x; }
+        else if (h < 120) { r = x; g = c; }
+        else if (h < 180) { g = c; b = x; }
+        else if (h < 240) { g = x; b = c; }
+        else if (h < 300) { r = x; b = c; }
+        else { r = c; b = x; }
+        return [
+          Math.round((r + m) * 255),
+          Math.round((g + m) * 255),
+          Math.round((b + m) * 255),
+        ];
+      }
+
+      // ============================================================
+      // SCENE GEOMETRY BUILDER
+      // World coords: Y up, base near y = -1.65, star near y = +1.72
+      // ============================================================
+      let scenePoints = [];
+      let snowParticles = [];
+
+      function pushPt(p) {
+        scenePoints.push(p);
+      }
+
+      // Exact tree surface radius helper at height t in [0..1] (0=bottom of canopy, 1=top tip)
+      function treeRadiusAt(t, angle, tiers = 6) {
+        const taper = Math.pow(1 - t, 0.92);
+        const baseR = 1.24 * taper + 0.04;
+        const tierPos = t * tiers;
+        const tierFrac = tierPos - Math.floor(tierPos);
+        const tierIdx = Math.floor(tierPos);
+        // Scalloped tier profile: flares out at bottom of each tier, tucks in near top
+        const flare = 1.0 - 0.34 * Math.pow(tierFrac, 0.85);
+        // Branch lobes per tier
+        const lobes = Math.max(5, 11 - Math.floor(tierIdx * 0.85));
+        const phase = tierIdx * 1.15;
+        const lobeWave = 0.84 + 0.22 * Math.pow(0.5 + 0.5 * Math.cos(angle * lobes + phase), 1.4);
+        const subWave = 0.95 + 0.06 * Math.sin(angle * lobes * 2.5 + tierIdx * 2.1);
+        return baseR * flare * lobeWave * subWave;
+      }
+
+      function canopyY(t) {
+        return -1.08 + t * 2.48; // -1.08 to +1.40
+      }
+
+      function buildScene(seed) {
+        const rng = mulberry32(seed);
+        scenePoints = [];
+
+        const tiers = 6;
+
+        // ---------- 1. TRUNK (with textured bark) ----------
+        for (let i = 0; i < 420; i++) {
+          const y = -1.62 + rng() * 0.9;
+          const a = rng() * Math.PI * 2;
+          const r = 0.145 + (y < -1.45 ? (-1.45 - y) * 0.18 : 0) + (rng() - 0.5) * 0.015;
+          const nx = Math.cos(a);
+          const nz = Math.sin(a);
+          pushPt({
+            layer: 'tree',
+            type: 'wood',
+            x: nx * r,
+            y,
+            z: nz * r,
+            nx,
+            ny: 0.05,
+            nz,
+            rgb: [112 + Math.floor(rng() * 35), 72 + Math.floor(rng() * 24), 44 + Math.floor(rng() * 15)],
+            charIdx: rng(),
+            glow: 0,
+            phase: rng() * Math.PI * 2,
+          });
+        }
+
+        // ---------- 2. LAYERED PINE FOLIAGE ----------
+        for (let ti = 0; ti < tiers; ti++) {
+          const t0 = ti / tiers;
+          const t1 = (ti + 1.05) / tiers;
+          const lobes = Math.max(5, 11 - Math.floor(ti * 0.85));
+          const phase = ti * 1.15;
+          const count = Math.round(620 * (1 - t0 * 0.55) + 170);
+
+          // Outer pine shell & drooping branches
+          for (let i = 0; i < count; i++) {
+            const u = rng(); // along branch from top(1) to bottom(0)
+            const t = t0 + (t1 - t0) * Math.min(1, u);
+            const a = rng() * Math.PI * 2;
+            const lobeRaw = 0.5 + 0.5 * Math.cos(a * lobes + phase);
+            const maxR = treeRadiusAt(t, a, tiers);
+            const radialFill = 0.72 + 0.28 * Math.sqrt(rng());
+            const r = maxR * radialFill;
+            // Branch droop at tips
+            const droop = -(1 - u) * 0.095 * (0.5 + 0.5 * lobeRaw) * (1 - t * 0.55);
+            const y = canopyY(t) + droop + (rng() - 0.5) * 0.03;
+
+            // Surface normal tilts outward and slightly upward for upper needles
+            const nx = Math.cos(a) * 0.85;
+            const nz = Math.sin(a) * 0.85;
+            const ny = 0.36 + 0.32 * u - (radialFill < 0.82 ? 0.55 : 0);
+            const nl = Math.hypot(nx, ny, nz) || 1;
+
+            // Rich evergreen palette with deeper interior shades
+            const isTip = radialFill > 0.94;
+            const greenBoost = isTip ? 24 : 0;
+            const shade = 0.65 + radialFill * 0.35 + t * 0.14;
+            const rgb = [
+              Math.min(255, Math.round((16 + rng() * 18 + (isTip ? 14 : 0)) * shade)),
+              Math.min(255, Math.round((95 + rng() * 48 + greenBoost) * shade)),
+              Math.min(255, Math.round((38 + rng() * 26) * shade)),
+            ];
+
+            pushPt({
+              layer: 'tree',
+              type: 'foliage',
+              x: Math.cos(a) * r,
+              y,
+              z: Math.sin(a) * r,
+              nx: nx / nl,
+              ny: ny / nl,
+              nz: nz / nl,
+              rgb,
+              charIdx: radialFill,
+              glow: 0,
+              phase: rng() * Math.PI * 2,
+            });
+
+            // Frost / snow dusting on upper branch tips
+            if (isTip && u < 0.65 && rng() < 0.36) {
+              pushPt({
+                layer: 'frost',
+                type: 'frost',
+                x: Math.cos(a) * (r + 0.02),
+                y: y + 0.035,
+                z: Math.sin(a) * (r + 0.02),
+                nx: nx / nl,
+                ny: 0.92,
+                nz: nz / nl,
+                rgb: [224, 240, 255],
+                charIdx: rng(),
+                glow: 0.18,
+                phase: rng() * Math.PI * 2,
+              });
+            }
+          }
+
+          // Underside dark needles so flipping upside down looks lush & dimensional
+          const underCount = Math.round(140 * (1 - t0 * 0.55) + 45);
+          for (let i = 0; i < underCount; i++) {
+            const a = rng() * Math.PI * 2;
+            const r = treeRadiusAt(t0 + 0.02, a, tiers) * (0.28 + 0.68 * rng());
+            const y = canopyY(t0) - 0.05 + (rng() - 0.5) * 0.04;
+            pushPt({
+              layer: 'tree',
+              type: 'foliage',
+              x: Math.cos(a) * r,
+              y,
+              z: Math.sin(a) * r,
+              nx: Math.cos(a) * 0.25,
+              ny: -0.95,
+              nz: Math.sin(a) * 0.25,
+              rgb: [14, 62 + Math.floor(rng() * 28), 32],
+              charIdx: rng() * 0.6,
+              glow: 0,
+              phase: rng() * Math.PI * 2,
+            });
+          }
+        }
+
+        // ---------- 3. 3D RADIANT STAR TOPPER ----------
+        const starY = 1.56;
+        // Central glowing faceted gem
+        for (let i = 0; i < 36; i++) {
+          const theta = rng() * Math.PI * 2;
+          const phi = Math.acos(2 * rng() - 1);
+          const rr = 0.075 + rng() * 0.03;
+          pushPt({
+            layer: 'star',
+            type: 'star',
+            x: rr * Math.sin(phi) * Math.cos(theta),
+            y: starY + rr * Math.cos(phi),
+            z: rr * Math.sin(phi) * Math.sin(theta),
+            nx: Math.sin(phi) * Math.cos(theta),
+            ny: Math.cos(phi),
+            nz: Math.sin(phi) * Math.sin(theta),
+            rgb: [255, 240, 140],
+            char: i % 2 === 0 ? '★' : '✦',
+            glow: 1.15,
+            phase: rng() * Math.PI * 2,
+            isCore: true,
+          });
+        }
+        // 3D Star spikes (8 main + 6 diagonal rays)
+        const starDirs = [
+          [0, 1, 0, 0.34], [0, -1, 0, 0.24],
+          [1, 0, 0, 0.3], [-1, 0, 0, 0.3],
+          [0, 0, 1, 0.3], [0, 0, -1, 0.3],
+          [0.7, 0.7, 0, 0.22], [-0.7, 0.7, 0, 0.22],
+          [0.7, -0.7, 0, 0.2], [-0.7, -0.7, 0, 0.2],
+          [0, 0.7, 0.7, 0.22], [0, 0.7, -0.7, 0.22],
+          [0, -0.7, 0.7, 0.2], [0, -0.7, -0.7, 0.2],
+          [0.57, 0.57, 0.57, 0.16], [-0.57, 0.57, -0.57, 0.16],
+          [0.57, 0.57, -0.57, 0.16], [-0.57, 0.57, 0.57, 0.16],
+        ];
+        starDirs.forEach(([dx, dy, dz, len], di) => {
+          const steps = 6;
+          for (let s = 1; s <= steps; s++) {
+            const f = s / steps;
+            const d = len * f;
+            pushPt({
+              layer: 'star',
+              type: 'star',
+              x: dx * d,
+              y: starY + dy * d,
+              z: dz * d,
+              nx: dx,
+              ny: dy,
+              nz: dz,
+              rgb: f > 0.75 ? [255, 252, 210] : [255, 216, 75],
+              charIdx: f,
+              glow: 1.0 - f * 0.25,
+              phase: di * 0.4 + f * 2,
+              isRay: f > 0.65,
+            });
+          }
+        });
+        // Fine golden halo ring around star
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2;
+          pushPt({
+            layer: 'star',
+            type: 'starHalo',
+            x: Math.cos(a) * 0.28,
+            y: starY + Math.sin(a) * 0.28,
+            z: 0,
+            baseAngle: a,
+            starY,
+            nx: 0,
+            ny: 0,
+            nz: 1,
+            rgb: [255, 224, 102],
+            glow: 0.75,
+            phase: a * 2,
+          });
+        }
+
+        // ---------- 4. GOLD TINSEL & PEARL BEADED GARLAND ----------
+        const tinselTurns = 5.4;
+        const tinselPts = 360;
+        for (let i = 0; i < tinselPts; i++) {
+          const t = 0.04 + (i / tinselPts) * 0.91;
+          const a = t * tinselTurns * Math.PI * 2;
+          // Scalloped catenary swag dip between branches
+          const swag = -Math.abs(Math.sin(a * 3.0)) * 0.08 * (1 - t * 0.45);
+          const r = treeRadiusAt(t, a, tiers) + 0.065;
+          const y = canopyY(t) + swag;
+          const nx = Math.cos(a);
+          const nz = Math.sin(a);
+          pushPt({
+            layer: 'tinsel',
+            type: i % 5 === 0 ? 'bead' : 'tinsel',
+            x: nx * r,
+            y,
+            z: nz * r,
+            nx,
+            ny: 0.25,
+            nz,
+            rgb: i % 5 === 0 ? [255, 250, 232] : [250, 204, 65],
+            glow: i % 4 === 0 ? 0.55 : 0.2,
+            phase: i * 0.14,
+            charIdx: (i % 5) / 5,
+          });
+        }
+
+        // ---------- 5. CRIMSON VELVET RIBBON + 3D BOWS ----------
+        const ribTurns = 4.0;
+        const ribPts = 320;
+        for (let i = 0; i < ribPts; i++) {
+          const t = 0.06 + (i / ribPts) * 0.87;
+          const a = -t * ribTurns * Math.PI * 2 + 1.4; // counter-spiral
+          const r = treeRadiusAt(t, a, tiers) + 0.05;
+          const yBase = canopyY(t);
+          const nx = Math.cos(a);
+          const nz = Math.sin(a);
+          // Double-width velvet ribbon band
+          for (const dy of [-0.022, 0.022]) {
+            pushPt({
+              layer: 'ribbons',
+              type: 'ribbon',
+              x: nx * r,
+              y: yBase + dy,
+              z: nz * r,
+              nx,
+              ny: 0.2,
+              nz,
+              rgb: dy > 0 ? [225, 38, 62] : [182, 22, 48],
+              glow: 0.15,
+              phase: i * 0.1,
+              charIdx: 0.5,
+            });
+          }
+          // Add 3D sculpted bow every ~40 points
+          if (i > 12 && i % 42 === 0 && t < 0.84) {
+            const tx = -Math.sin(a);
+            const tz = Math.cos(a);
+            for (const side of [-1, 1]) {
+              for (let bi = 0; bi < 8; bi++) {
+                const ba = (bi / 8) * Math.PI * 2;
+                const loopX = side * (0.055 + 0.04 * Math.cos(ba));
+                const loopY = 0.032 * Math.sin(ba);
+                pushPt({
+                  layer: 'ribbons',
+                  type: 'bow',
+                  x: nx * (r + 0.04) + tx * loopX,
+                  y: yBase + loopY,
+                  z: nz * (r + 0.04) + tz * loopX,
+                  nx,
+                  ny: 0.3,
+                  nz,
+                  rgb: [255, 62, 82],
+                  glow: 0.38,
+                  phase: rng() * Math.PI * 2,
+                });
+              }
+            }
+            // Bow gold knot
+            pushPt({
+              layer: 'ribbons',
+              type: 'bowKnot',
+              x: nx * (r + 0.055),
+              y: yBase,
+              z: nz * (r + 0.055),
+              nx,
+              ny: 0.3,
+              nz,
+              rgb: [255, 220, 90],
+              glow: 0.65,
+              phase: 0,
+            });
+          }
+        }
+
+        // ---------- 6. FAIRY LIGHTS (Animated Spiral String) ----------
+        const lightCount = 148;
+        for (let i = 0; i < lightCount; i++) {
+          const t = 0.04 + (i / lightCount) * 0.92;
+          const a = t * 8.6 * Math.PI * 2 + 0.5;
+          const r = treeRadiusAt(t, a, tiers) + 0.08 + (rng() - 0.5) * 0.03;
+          const y = canopyY(t) + (rng() - 0.5) * 0.045;
+          pushPt({
+            layer: 'lights',
+            type: 'light',
+            x: Math.cos(a) * r,
+            y,
+            z: Math.sin(a) * r,
+            nx: Math.cos(a),
+            ny: 0.15,
+            nz: Math.sin(a),
+            idx: i,
+            frac: i / lightCount,
+            t,
+            angle: a,
+            glow: 1.0,
+            phase: rng() * Math.PI * 2,
+          });
+        }
+
+        // ---------- 7. GLASS BAUBLES (Multi-point shaded ornaments) ----------
+        const baublePalette = [
+          [244, 63, 94],   // ruby
+          [56, 189, 248],  // sapphire ice
+          [250, 204, 21],  // royal gold
+          [192, 132, 252], // amethyst
+          [248, 113, 113], // coral crimson
+          [226, 232, 240], // chrome silver
+          [251, 146, 60],  // copper amber
+        ];
+        const baubleCount = 46;
+        for (let i = 0; i < baubleCount; i++) {
+          const t = 0.08 + Math.pow(rng(), 1.15) * 0.78;
+          const a = (i * 2.39996 + rng() * 0.4) % (Math.PI * 2); // golden angle spacing!
+          const r = treeRadiusAt(t, a, tiers) + 0.075;
+          const bx = Math.cos(a) * r;
+          const by = canopyY(t) - 0.03;
+          const bz = Math.sin(a) * r;
+          const br = 0.055 + (1 - t) * 0.025;
+          const col = baublePalette[Math.floor(rng() * baublePalette.length)];
+          // Center core + 4 shell points so closeups look truly spherical
+          pushPt({
+            layer: 'baubles',
+            type: 'bauble',
+            x: bx,
+            y: by,
+            z: bz,
+            nx: Math.cos(a),
+            ny: 0.35,
+            nz: Math.sin(a),
+            rgb: col,
+            glow: 0.55,
+            phase: rng() * Math.PI * 2,
+            isCenter: true,
+          });
+          // Small specular cap & side facets
+          pushPt({
+            layer: 'baubles',
+            type: 'baubleCap',
+            x: bx,
+            y: by + br * 0.85,
+            z: bz,
+            nx: 0,
+            ny: 1,
+            nz: 0,
+            rgb: [255, 224, 130],
+            glow: 0.35,
+            phase: 0,
+          });
+          for (let s = 0; s < 3; s++) {
+            const sa = a + (s - 1) * 1.1;
+            pushPt({
+              layer: 'baubles',
+              type: 'baubleSub',
+              x: bx + Math.cos(sa) * br * 0.55,
+              y: by + (s === 1 ? -br * 0.4 : 0),
+              z: bz + Math.sin(sa) * br * 0.55,
+              nx: Math.cos(sa),
+              ny: s === 1 ? -0.5 : 0.4,
+              nz: Math.sin(sa),
+              rgb: s === 0 ? [Math.min(255, col[0] + 65), Math.min(255, col[1] + 65), Math.min(255, col[2] + 65)] : col,
+              glow: 0.3,
+              phase: rng() * Math.PI * 2,
+            });
+          }
+        }
+
+        // ---------- 8. 3D CANDY CANES ----------
+        const caneCount = 12;
+        for (let i = 0; i < caneCount; i++) {
+          const t = 0.14 + (i / caneCount) * 0.6;
+          const a = i * 2.1 + 0.3;
+          const r = treeRadiusAt(t, a, tiers) + 0.085;
+          const cx = Math.cos(a) * r;
+          const cy = canopyY(t) + 0.03;
+          const cz = Math.sin(a) * r;
+          const tx = -Math.sin(a);
+          const tz = Math.cos(a);
+          // Straight stem (downward)
+          for (let k = 0; k < 6; k++) {
+            const stripe = k % 2 === 0;
+            pushPt({
+              layer: 'canes',
+              type: 'cane',
+              x: cx,
+              y: cy - k * 0.036,
+              z: cz,
+              nx: Math.cos(a),
+              ny: 0.1,
+              nz: Math.sin(a),
+              rgb: stripe ? [248, 44, 62] : [252, 250, 248],
+              glow: stripe ? 0.25 : 0.18,
+              phase: k,
+            });
+          }
+          // Curved J-hook top
+          for (let k = 1; k <= 5; k++) {
+            const ha = (k / 5) * Math.PI;
+            const stripe = k % 2 === 1;
+            const off = (1 - Math.cos(ha)) * 0.055;
+            const hy = Math.sin(ha) * 0.055;
+            pushPt({
+              layer: 'canes',
+              type: 'cane',
+              x: cx + tx * off,
+              y: cy + hy,
+              z: cz + tz * off,
+              nx: Math.cos(a),
+              ny: 0.5,
+              nz: Math.sin(a),
+              rgb: stripe ? [248, 44, 62] : [252, 250, 248],
+              glow: 0.22,
+              phase: k,
+            });
+          }
+        }
+
+        // ---------- 9. 3D GOLDEN BELLS ----------
+        const bellCount = 10;
+        for (let i = 0; i < bellCount; i++) {
+          const t = 0.16 + (i / bellCount) * 0.52;
+          const a = i * 2.55 + 1.1;
+          const r = treeRadiusAt(t, a, tiers) + 0.095;
+          const bx = Math.cos(a) * r;
+          const by = canopyY(t) - 0.02;
+          const bz = Math.sin(a) * r;
+          // Flared bell cone rings
+          for (const ring of [
+            { dy: 0.04, rad: 0.025, pts: 4 },
+            { dy: 0, rad: 0.048, pts: 6 },
+            { dy: -0.04, rad: 0.072, pts: 8 },
+          ]) {
+            for (let p = 0; p < ring.pts; p++) {
+              const pa = (p / ring.pts) * Math.PI * 2;
+              pushPt({
+                layer: 'bells',
+                type: 'bell',
+                x: bx + Math.cos(pa) * ring.rad,
+                y: by + ring.dy,
+                z: bz + Math.sin(pa) * ring.rad,
+                nx: Math.cos(pa),
+                ny: 0.35,
+                nz: Math.sin(pa),
+                rgb: ring.dy > 0 ? [255, 240, 130] : [245, 190, 48],
+                glow: 0.5,
+                phase: i + p * 0.3,
+              });
+            }
+          }
+          // Clapper
+          pushPt({
+            layer: 'bells',
+            type: 'bellClapper',
+            x: bx,
+            y: by - 0.068,
+            z: bz,
+            nx: 0,
+            ny: -1,
+            nz: 0,
+            rgb: [255, 250, 200],
+            glow: 0.65,
+            phase: i,
+          });
+        }
+
+        // ---------- 10. CRYSTAL ICICLES ----------
+        const icicleCount = 28;
+        for (let i = 0; i < icicleCount; i++) {
+          const t = 0.04 + (i % 4) * 0.16 + rng() * 0.04;
+          const a = (i / icicleCount) * Math.PI * 2 + rng() * 0.25;
+          const r = treeRadiusAt(t, a, tiers) + 0.04;
+          const ix = Math.cos(a) * r;
+          const iy = canopyY(t) - 0.04;
+          const iz = Math.sin(a) * r;
+          const len = 3 + Math.floor(rng() * 4);
+          for (let k = 0; k < len; k++) {
+            pushPt({
+              layer: 'icicles',
+              type: 'icicle',
+              x: ix,
+              y: iy - k * 0.045,
+              z: iz,
+              nx: Math.cos(a),
+              ny: 0,
+              nz: Math.sin(a),
+              rgb: [186 - k * 10, 232, 255],
+              glow: 0.42 - k * 0.06,
+              phase: i * 0.5 + k * 0.7,
+              tip: k === len - 1,
+            });
+          }
+        }
+
+        // ---------- 11. SNOWY TREE SKIRT & BASE MOUND ----------
+        for (let i = 0; i < 650; i++) {
+          const a = rng() * Math.PI * 2;
+          const rf = Math.sqrt(rng());
+          const r = 0.14 + rf * 1.48;
+          const y = -1.62 + (1 - rf) * 0.075 + Math.sin(a * 5 + rf * 4) * 0.014;
+          const isTrim = r > 1.05 && r < 1.15;
+          const isSkirt = r < 1.12;
+          pushPt({
+            layer: 'gifts',
+            type: isTrim ? 'skirtTrim' : 'snowGround',
+            x: Math.cos(a) * r,
+            y,
+            z: Math.sin(a) * r,
+            nx: 0,
+            ny: 1,
+            nz: 0,
+            rgb: isTrim
+              ? [248, 210, 92]
+              : isSkirt
+              ? [180 + Math.floor(rng() * 30), 28 + Math.floor(rng() * 18), 46 + Math.floor(rng() * 16)]
+              : [214 + Math.floor(rng() * 28), 232 + Math.floor(rng() * 20), 252],
+            glow: isTrim ? 0.35 : 0.04,
+            charIdx: rng(),
+            phase: a,
+          });
+        }
+
+        // ---------- 12. 3D WRAPPED GIFT BOXES WITH RIBBONS & BOWS ----------
+        const gifts = [
+          { x: 0.62, z: 0.48, w: 0.34, h: 0.28, d: 0.32, rot: 0.35, box: [220, 38, 62], rib: [255, 215, 75] },
+          { x: -0.58, z: 0.52, w: 0.28, h: 0.36, d: 0.28, rot: -0.4, box: [37, 99, 235], rib: [241, 245, 249] },
+          { x: 0.06, z: 0.78, w: 0.38, h: 0.22, d: 0.26, rot: 0.12, box: [22, 163, 74], rib: [244, 63, 94] },
+          { x: -0.72, z: -0.28, w: 0.34, h: 0.30, d: 0.34, rot: 0.6, box: [147, 51, 234], rib: [253, 224, 71] },
+          { x: 0.74, z: -0.26, w: 0.30, h: 0.24, d: 0.30, rot: -0.25, box: [245, 158, 11], rib: [190, 18, 60] },
+          { x: -0.18, z: -0.72, w: 0.36, h: 0.32, d: 0.28, rot: 0.22, box: [236, 72, 153], rib: [255, 250, 235] },
+          { x: 0.34, z: -0.68, w: 0.24, h: 0.20, d: 0.24, rot: -0.55, box: [20, 184, 166], rib: [254, 240, 138] },
+        ];
+        gifts.forEach((g) => {
+          const hw = g.w / 2, hh = g.h / 2, hd = g.d / 2;
+          const baseY = -1.6 + hh;
+          const cos = Math.cos(g.rot), sin = Math.sin(g.rot);
+          const toWorld = (lx, ly, lz) => [
+            g.x + lx * cos - lz * sin,
+            baseY + ly,
+            g.z + lx * sin + lz * cos,
+          ];
+          const rotN = (nx, ny, nz) => [nx * cos - nz * sin, ny, nx * sin + nz * cos];
+
+          const addFace = (uSteps, vSteps, fn, nLocal) => {
+            const [wnx, wny, wnz] = rotN(...nLocal);
+            for (let iu = 0; iu <= uSteps; iu++) {
+              for (let iv = 0; iv <= vSteps; iv++) {
+                const u = iu / uSteps - 0.5;
+                const v = iv / vSteps - 0.5;
+                const isRib = Math.abs(u) < 0.14 || (Math.abs(nLocal[1]) > 0.5 && Math.abs(v) < 0.14);
+                const [wx, wy, wz] = toWorld(...fn(u, v));
+                pushPt({
+                  layer: 'gifts',
+                  type: isRib ? 'giftRib' : 'gift',
+                  x: wx,
+                  y: wy,
+                  z: wz,
+                  nx: wnx,
+                  ny: wny,
+                  nz: wnz,
+                  rgb: isRib ? g.rib : g.box,
+                  glow: isRib ? 0.25 : 0.05,
+                  charIdx: 0.5,
+                  phase: 0,
+                });
+              }
+            }
+          };
+          addFace(6, 5, (u, v) => [u * g.w, v * g.h, hd], [0, 0, 1]);
+          addFace(6, 5, (u, v) => [u * g.w, v * g.h, -hd], [0, 0, -1]);
+          addFace(6, 5, (u, v) => [hw, v * g.h, u * g.d], [1, 0, 0]);
+          addFace(6, 5, (u, v) => [-hw, v * g.h, u * g.d], [-1, 0, 0]);
+          addFace(6, 6, (u, v) => [u * g.w, hh, v * g.d], [0, 1, 0]);
+          // Top ribbon bow
+          for (let b = 0; b < 8; b++) {
+            const ba = (b / 8) * Math.PI * 2;
+            const [wx, wy, wz] = toWorld(Math.cos(ba) * 0.075, hh + 0.035 + Math.abs(Math.sin(ba * 2)) * 0.025, Math.sin(ba) * 0.075);
+            pushPt({
+              layer: 'gifts',
+              type: 'bow',
+              x: wx,
+              y: wy,
+              z: wz,
+              nx: Math.cos(ba),
+              ny: 0.8,
+              nz: Math.sin(ba),
+              rgb: g.rib,
+              glow: 0.45,
+              phase: b,
+            });
+          }
+        });
+
+        // ---------- 13. MINI 3D SNOWMAN ----------
+        const smX = -1.16, smZ = 0.62;
+        const smSpheres = [
+          { cy: -1.42, r: 0.19, n: 65 },
+          { cy: -1.15, r: 0.14, n: 48 },
+          { cy: -0.94, r: 0.105, n: 36 },
+        ];
+        smSpheres.forEach((sp) => {
+          for (let i = 0; i < sp.n; i++) {
+            const th = rng() * Math.PI * 2;
+            const ph = Math.acos(2 * rng() - 1);
+            const nx = Math.sin(ph) * Math.cos(th);
+            const ny = Math.cos(ph);
+            const nz = Math.sin(ph) * Math.sin(th);
+            pushPt({
+              layer: 'snowman',
+              type: 'snowman',
+              x: smX + nx * sp.r,
+              y: sp.cy + ny * sp.r,
+              z: smZ + nz * sp.r,
+              nx, ny, nz,
+              rgb: [235, 245, 255],
+              glow: 0.1,
+              phase: 0,
+            });
+          }
+        });
+        // Scarf
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          pushPt({
+            layer: 'snowman',
+            type: 'scarf',
+            x: smX + Math.cos(a) * 0.115,
+            y: -1.03,
+            z: smZ + Math.sin(a) * 0.115,
+            nx: Math.cos(a), ny: 0.2, nz: Math.sin(a),
+            rgb: [239, 68, 68],
+            glow: 0.22,
+            phase: 0,
+          });
+        }
+        // Carrot nose
+        for (let k = 1; k <= 3; k++) {
+          pushPt({
+            layer: 'snowman',
+            type: 'nose',
+            x: smX + k * 0.036,
+            y: -0.94,
+            z: smZ + 0.095 + k * 0.015,
+            nx: 0.7, ny: 0.2, nz: 0.7,
+            rgb: [249, 115, 22],
+            glow: 0.25,
+            phase: 0,
+          });
+        }
+        // Top hat
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2;
+          pushPt({
+            layer: 'snowman',
+            type: 'hat',
+            x: smX + Math.cos(a) * 0.13,
+            y: -0.835,
+            z: smZ + Math.sin(a) * 0.13,
+            nx: Math.cos(a), ny: 0.8, nz: Math.sin(a),
+            rgb: [51, 65, 85],
+            glow: 0,
+            phase: 0,
+          });
+        }
+        for (let row = 0; row < 4; row++) {
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * Math.PI * 2;
+            pushPt({
+              layer: 'snowman',
+              type: 'hat',
+              x: smX + Math.cos(a) * 0.075,
+              y: -0.81 + row * 0.04,
+              z: smZ + Math.sin(a) * 0.075,
+              nx: Math.cos(a), ny: 0.2, nz: Math.sin(a),
+              rgb: row === 0 ? [220, 38, 62] : [30, 41, 59],
+              glow: 0,
+              phase: 0,
+            });
+          }
+        }
+        // Coal buttons & eyes
+        for (const [bx, by, bz] of [
+          [smX + 0.055, -0.905, smZ + 0.09],
+          [smX - 0.015, -0.905, smZ + 0.105],
+          [smX + 0.07, -1.14, smZ + 0.125],
+          [smX + 0.09, -1.33, smZ + 0.165],
+        ]) {
+          pushPt({
+            layer: 'snowman',
+            type: 'coal',
+            x: bx, y: by, z: bz,
+            nx: 0, ny: 0, nz: 1,
+            rgb: [30, 30, 35],
+            glow: 0,
+            phase: 0,
+          });
+        }
+
+        // ---------- 14. GLOWING HOLIDAY LANTERN ----------
+        const lx = 1.15, lz = 0.65;
+        // Post
+        for (let k = 0; k < 14; k++) {
+          pushPt({
+            layer: 'lantern',
+            type: 'lanternFrame',
+            x: lx,
+            y: -1.6 + k * 0.055,
+            z: lz,
+            nx: 0, ny: 0, nz: 1,
+            rgb: [100, 116, 139],
+            glow: 0,
+            phase: 0,
+          });
+        }
+        // Glowing lantern chamber
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const yy = -0.82 + (i % 3) * 0.05;
+          pushPt({
+            layer: 'lantern',
+            type: 'lanternGlow',
+            x: lx + Math.cos(a) * 0.095,
+            y: yy,
+            z: lz + Math.sin(a) * 0.095,
+            nx: Math.cos(a), ny: 0.1, nz: Math.sin(a),
+            rgb: [255, 204, 92],
+            glow: 1.05,
+            phase: i * 0.4,
+          });
+        }
+        // Lantern roof cap
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          pushPt({
+            layer: 'lantern',
+            type: 'lanternFrame',
+            x: lx + Math.cos(a) * 0.125,
+            y: -0.68,
+            z: lz + Math.sin(a) * 0.125,
+            nx: Math.cos(a), ny: 0.7, nz: Math.sin(a),
+            rgb: [71, 85, 105],
+            glow: 0,
+            phase: 0,
+          });
+        }
+        pushPt({
+          layer: 'lantern',
+          type: 'lanternFrame',
+          x: lx, y: -0.61, z: lz,
+          nx: 0, ny: 1, nz: 0,
+          rgb: [250, 204, 21],
+          glow: 0.5,
+          phase: 0,
+        });
+
+        // ---------- 15. FALLING 3D SNOWFIELD ----------
+        buildSnow(rng);
+      }
+
+      function buildSnow(rng = mulberry32(state.seed + 999)) {
+        snowParticles = [];
+        for (let i = 0; i < 320; i++) {
+          snowParticles.push({
+            x: (rng() - 0.5) * 5.2,
+            y: -1.9 + rng() * 4.4,
+            z: (rng() - 0.5) * 5.2,
+            speed: 0.28 + rng() * 0.42,
+            swayPhase: rng() * Math.PI * 2,
+            swayAmp: 0.12 + rng() * 0.24,
+            size: rng(),
+          });
+        }
+      }
+
+      // ============================================================
+      // CANVAS & Z-BUFFER ASCII RENDERER
+      // ============================================================
+      const canvas = document.getElementById('treeCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrap = document.getElementById('viewportWrap');
+
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let viewW = 800, viewH = 600;
+      let cols = 100, rows = 45;
+      let cellW = 7.2, cellH = 13.5;
+
+      // Grid typed buffers (reused every frame for zero GC jitter)
+      let zBuf = new Float32Array(0);
+      let charBuf = [];
+      let colorBuf = [];
+      let glowBuf = new Float32Array(0);
+      let typeBuf = [];
+
+      function resizeCanvas() {
+        const rect = wrap.getBoundingClientRect();
+        viewW = Math.max(280, Math.floor(rect.width));
+        viewH = Math.max(320, Math.floor(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = viewW + 'px';
+        canvas.style.height = viewH + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        recomputeGrid();
+      }
+
+      function recomputeGrid() {
+        const fs = state.fontSize;
+        ctx.font = `600 ${fs}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace`;
+        cellW = Math.max(4, ctx.measureText('M').width * 1.02);
+        cellH = Math.max(8, fs * 1.12);
+        cols = Math.max(24, Math.floor(viewW / cellW));
+        rows = Math.max(18, Math.floor(viewH / cellH));
+        const total = cols * rows;
+        zBuf = new Float32Array(total);
+        glowBuf = new Float32Array(total);
+        charBuf = new Array(total);
+        colorBuf = new Array(total);
+        typeBuf = new Array(total);
+      }
+
+      function lightColorFor(p, tNow) {
+        const mode = state.lightMode;
+        const idx = p.idx || 0;
+        const f = p.frac || 0;
+        if (mode === 'warm') {
+          const pulse = 0.72 + 0.28 * Math.sin(tNow * 2.4 + p.phase);
+          return { rgb: [255, Math.round(195 + 38 * pulse), Math.round(92 + 52 * pulse)], pulse };
+        }
+        if (mode === 'rainbow') {
+          const hue = (f * 360 * 3.0 - tNow * 75) % 360;
+          const pulse = 0.72 + 0.28 * Math.sin(tNow * 3.5 + p.phase);
+          return { rgb: hslToRgb(hue, 0.96, 0.62), pulse };
+        }
+        if (mode === 'candycane') {
+          const step = Math.floor(tNow * 4 + idx) % 2 === 0;
+          const pulse = step ? 1.0 : 0.85;
+          return { rgb: step ? [255, 58, 76] : [245, 250, 255], pulse };
+        }
+        if (mode === 'aurora') {
+          const wave = Math.sin(tNow * 1.4 + p.t * 4.2 + p.angle * 0.7);
+          const hue = 148 + wave * 68; // emerald -> cyan -> violet
+          const pulse = 0.68 + 0.32 * Math.cos(tNow * 2.0 + p.phase);
+          return { rgb: hslToRgb(hue, 0.9, 0.62), pulse };
+        }
+        if (mode === 'twinkle') {
+          const raw = Math.sin(tNow * 4.8 + p.phase * 3.1) * Math.sin(tNow * 2.3 + idx * 1.7);
+          const flash = Math.max(0, raw);
+          const pal = [[255, 240, 175], [255, 110, 130], [110, 225, 255], [140, 255, 175]];
+          const base = pal[idx % pal.length];
+          return { rgb: base, pulse: 0.32 + flash * 0.95 };
+        }
+        // fireplace
+        const flick = 0.6 + 0.4 * Math.sin(tNow * 7.5 + p.phase) * Math.cos(tNow * 3.7 + idx);
+        const hue = 12 + flick * 32; // ember red -> deep gold
+        return { rgb: hslToRgb(hue, 0.98, 0.52 + flick * 0.14), pulse: 0.65 + flick * 0.45 };
+      }
+
+      function applyStyle(rgb, lum, type) {
+        const st = STYLES[state.colorStyle];
+        if (!st.monoTint) return rgb;
+        return st.monoTint(Math.max(0, Math.min(1, lum)), type);
+      }
+
+      function rgbCss(rgb, a = 1) {
+        return a >= 0.999 ? `rgb(${rgb[0]},${rgb[1]},${rgb[2]})` : `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(2)})`;
+      }
+
+      function plot(gx, gy, z, ch, rgb, glow, type) {
+        if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) return;
+        const idx = gy * cols + gx;
+        if (z <= zBuf[idx]) return;
+        zBuf[idx] = z;
+        charBuf[idx] = ch;
+        colorBuf[idx] = rgb;
+        glowBuf[idx] = glow;
+        typeBuf[idx] = type;
+      }
+
+      function renderFrame(tNow) {
+        const cs = CHARSETS[state.charset];
+        const styleObj = STYLES[state.colorStyle];
+
+        // Clear background
+        const [gTop, gBot] = styleObj.bgGrad();
+        const bgGrad = ctx.createRadialGradient(viewW * 0.5, viewH * 0.36, 18, viewW * 0.5, viewH * 0.52, Math.max(viewW, viewH) * 0.7);
+        bgGrad.addColorStop(0, gTop);
+        bgGrad.addColorStop(1, gBot);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Reset buffers
+        zBuf.fill(-9999);
+        glowBuf.fill(0);
+        charBuf.fill(null);
+
+        // Build rotation matrix from quaternion
+        const m = Q.toMatrix(state.quat);
+        const fov = 5.4;
+        const minDim = Math.min(viewW, viewH);
+        // True isotropic pixels-per-world-unit scale so 3D rotation never stretches!
+        const pxScale = minDim * 0.232 * state.zoom;
+        const cx = viewW * 0.5;
+        const cy = viewH * 0.535;
+
+        // Key light direction (camera space: warm top-left-front)
+        const lx = -0.45, ly = 0.72, lz = 0.52;
+
+        const project = (x, y, z) => {
+          const rx = m[0] * x + m[1] * y + m[2] * z;
+          const ry = m[3] * x + m[4] * y + m[5] * z;
+          const rz = m[6] * x + m[7] * y + m[8] * z;
+          const denom = fov - rz;
+          if (denom < 0.5) return null;
+          const p = fov / denom;
+          const gx = Math.round((cx + rx * p * pxScale) / cellW);
+          const gy = Math.round((cy - ry * p * pxScale) / cellH);
+          return { gx, gy, rz, p };
+        };
+
+        const rotNormal = (nx, ny, nz) => [
+          m[0] * nx + m[1] * ny + m[2] * nz,
+          m[3] * nx + m[4] * ny + m[5] * nz,
+          m[6] * nx + m[7] * ny + m[8] * nz,
+        ];
+
+        const activeDecor = state.decor;
+        const beatReact = musicState.active && musicState.react;
+        const beatBass = beatReact ? musicState.bass : 0;
+        const beatMid = beatReact ? musicState.mid : 0;
+        const beatHigh = beatReact ? musicState.high : 0;
+        const starPulse = 0.8 + 0.2 * Math.sin(tNow * 4.2) + beatBass * 0.55;
+
+        // 1. Project static & animated scene geometry
+        let renderedCount = 0;
+        for (let i = 0; i < scenePoints.length; i++) {
+          const pt = scenePoints[i];
+          if (pt.layer !== 'tree' && !activeDecor[pt.layer]) continue;
+
+          let px = pt.x, py = pt.y, pz = pt.z;
+          // Animate star halo ring
+          if (pt.type === 'starHalo') {
+            const a = pt.baseAngle + tNow * (1.1 + beatMid * 1.4);
+            const r = 0.28 + Math.sin(tNow * 3 + pt.phase) * 0.035 + beatBass * 0.14;
+            px = Math.cos(a) * r;
+            py = pt.starY + Math.sin(a) * r * 0.85;
+            pz = Math.sin(a * 2 + tNow) * 0.08;
+          }
+
+          const pr = project(px, py, pz);
+          if (!pr) continue;
+          renderedCount++;
+
+          const [rnx, rny, rnz] = rotNormal(pt.nx, pt.ny, pt.nz);
+          const ndl = Math.max(0, rnx * lx + rny * ly + rnz * lz);
+          // Warm star top-light contribution
+          const starLight = activeDecor.star ? Math.max(0, (pt.y + 0.3) * 0.22) * starPulse : 0;
+          // Soft distance depth fog
+          const fog = Math.max(0.45, Math.min(1.08, 0.78 + pr.rz * 0.14));
+
+          let ch = '*';
+          let rgb = pt.rgb || [255, 255, 255];
+          let glow = pt.glow || 0;
+          let lum = Math.min(1, 0.22 + ndl * 0.68 + starLight);
+
+          switch (pt.type) {
+            case 'foliage': {
+              const shade = Math.min(0.99, Math.max(0, lum * 0.78 + pt.charIdx * 0.22));
+              ch = cs.foliage[Math.floor(shade * (cs.foliage.length - 1))];
+              const boost = fog * (0.48 + lum * 0.66);
+              rgb = [
+                Math.min(255, Math.round(rgb[0] * boost + starLight * 55)),
+                Math.min(255, Math.round(rgb[1] * boost + starLight * 42)),
+                Math.min(255, Math.round(rgb[2] * boost)),
+              ];
+              break;
+            }
+            case 'wood': {
+              ch = cs.wood[Math.min(cs.wood.length - 1, Math.floor((0.3 + ndl * 0.7) * cs.wood.length))];
+              const boost = fog * (0.45 + ndl * 0.65);
+              rgb = [Math.round(rgb[0] * boost), Math.round(rgb[1] * boost), Math.round(rgb[2] * boost)];
+              break;
+            }
+            case 'frost': {
+              ch = cs.frost[Math.floor(pt.charIdx * cs.frost.length) % cs.frost.length];
+              lum = 0.72 + ndl * 0.28;
+              rgb = [Math.round(rgb[0] * fog), Math.round(rgb[1] * fog), Math.round(rgb[2] * fog)];
+              break;
+            }
+            case 'star': {
+              const flicker = Math.min(1.35, 0.8 + 0.2 * Math.sin(tNow * 6 + pt.phase) + beatBass * 0.5);
+              ch = pt.isCore ? cs.star[0] : pt.isRay ? (Math.sin(tNow * 5 + pt.phase) > 0 || beatBass > 0.45 ? cs.star[1] : cs.star[2]) : cs.star[Math.min(3, Math.floor(pt.charIdx * 3))];
+              lum = Math.min(1, flicker);
+              glow = pt.glow * flicker;
+              rgb = [255, Math.min(255, Math.round(218 + 34 * lum)), Math.min(255, Math.round(95 + 110 * lum + beatBass * 40))];
+              break;
+            }
+            case 'starHalo': {
+              ch = cs.star[Math.sin(tNow * 7 + pt.phase) > 0.2 || beatMid > 0.4 ? 2 : 5];
+              lum = Math.min(1, 0.65 + 0.35 * Math.sin(tNow * 5 + pt.phase) + beatMid * 0.35);
+              glow = pt.glow * (lum + beatBass * 0.4);
+              rgb = [255, 228, Math.min(255, Math.round(110 + 90 * lum))];
+              break;
+            }
+            case 'tinsel': {
+              const shimmer = Math.sin(tNow * 4.5 + pt.phase) > 0.45 - beatHigh * 0.65;
+              ch = shimmer ? cs.tinsel[2] : cs.tinsel[Math.floor(pt.charIdx * 2)];
+              lum = shimmer ? 1.0 : Math.min(1, 0.62 + ndl * 0.32 + beatHigh * 0.25);
+              glow = shimmer ? 0.82 + beatHigh * 0.35 : 0.2;
+              rgb = shimmer ? [255, 248, 195] : [Math.round(rgb[0] * (0.65 + ndl * 0.4)), Math.round(rgb[1] * (0.65 + ndl * 0.4)), Math.round(rgb[2] * 0.9)];
+              break;
+            }
+            case 'bead': {
+              ch = cs.bead[Math.sin(tNow * 3 + pt.phase) > 0.5 ? 0 : 1];
+              lum = 0.85;
+              glow = 0.45;
+              break;
+            }
+            case 'ribbon': {
+              ch = cs.ribbon[0];
+              const boost = fog * (0.55 + ndl * 0.55);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'bow': {
+              ch = '@';
+              if (state.charset === 'minimal') ch = '◆';
+              const boost = fog * (0.72 + ndl * 0.4);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'bowKnot': {
+              ch = cs.bauble[0];
+              lum = 0.95;
+              break;
+            }
+            case 'light': {
+              const lc = lightColorFor(pt, tNow);
+              const beatBoost = beatReact ? ((pt.idx % 3 === 0 ? beatBass : beatMid) * 0.58) : 0;
+              const pVal = Math.min(1.25, lc.pulse + beatBoost);
+              rgb = beatBoost > 0.2
+                ? [Math.min(255, Math.round(lc.rgb[0] + beatBoost * 55)), Math.min(255, Math.round(lc.rgb[1] + beatBoost * 55)), Math.min(255, Math.round(lc.rgb[2] + beatBoost * 55))]
+                : lc.rgb;
+              lum = Math.min(1, pVal);
+              glow = pt.glow * Math.max(0.25, pVal);
+              ch = pVal > 0.78 ? cs.bauble[0] : pVal > 0.48 ? cs.star[1] : cs.bead[2];
+              break;
+            }
+            case 'bauble': {
+              const spec = Math.pow(Math.max(0, rnz * 0.85 + rny * 0.5), 4);
+              ch = cs.bauble[pr.rz > 0.3 ? 0 : 2];
+              lum = 0.78 + spec * 0.3;
+              rgb = [
+                Math.min(255, Math.round(rgb[0] * (0.75 + ndl * 0.35) + spec * 90)),
+                Math.min(255, Math.round(rgb[1] * (0.75 + ndl * 0.35) + spec * 90)),
+                Math.min(255, Math.round(rgb[2] * (0.75 + ndl * 0.35) + spec * 90)),
+              ];
+              glow = 0.45 + spec * 0.45;
+              break;
+            }
+            case 'baubleCap': {
+              ch = cs.bead[1];
+              lum = 0.85;
+              break;
+            }
+            case 'baubleSub': {
+              ch = cs.bauble[4];
+              const boost = fog * (0.6 + ndl * 0.5);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'cane': {
+              ch = cs.cane[0];
+              const boost = fog * (0.65 + ndl * 0.45);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'bell': {
+              ch = cs.bell[0];
+              const shine = 0.68 + ndl * 0.42;
+              rgb = [Math.min(255, Math.round(rgb[0] * shine)), Math.min(255, Math.round(rgb[1] * shine)), Math.min(255, Math.round(rgb[2] * shine))];
+              glow = 0.42 + 0.18 * Math.sin(tNow * 3 + pt.phase);
+              break;
+            }
+            case 'bellClapper': {
+              ch = cs.bead[0];
+              lum = 0.95;
+              break;
+            }
+            case 'icicle': {
+              const glint = Math.sin(tNow * 5.2 + pt.phase) > 0.72;
+              ch = pt.tip ? cs.icicle[3] : cs.icicle[0];
+              lum = glint ? 1.0 : 0.68;
+              glow = glint ? 0.85 : 0.3;
+              rgb = glint ? [255, 255, 255] : rgb;
+              break;
+            }
+            case 'snowGround': {
+              ch = cs.gift[Math.min(4, Math.floor((0.25 + pt.charIdx * 0.5) * 5))];
+              const boost = fog * (0.58 + ndl * 0.38);
+              rgb = [Math.round(rgb[0] * boost), Math.round(rgb[1] * boost), Math.round(rgb[2] * boost)];
+              break;
+            }
+            case 'skirtTrim': {
+              ch = cs.tinsel[2];
+              lum = 0.88;
+              break;
+            }
+            case 'gift': {
+              const sIdx = Math.min(cs.gift.length - 1, Math.floor((0.2 + ndl * 0.78) * cs.gift.length));
+              ch = cs.gift[sIdx];
+              const boost = fog * (0.48 + ndl * 0.65);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'giftRib': {
+              ch = '#';
+              if (state.charset === 'minimal') ch = '▪';
+              const boost = fog * (0.72 + ndl * 0.42);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'snowman': {
+              const sIdx = Math.min(cs.gift.length - 1, Math.floor((0.32 + ndl * 0.68) * cs.gift.length));
+              ch = cs.gift[sIdx];
+              const boost = fog * (0.55 + ndl * 0.5);
+              rgb = [Math.min(255, Math.round(rgb[0] * boost)), Math.min(255, Math.round(rgb[1] * boost)), Math.min(255, Math.round(rgb[2] * boost))];
+              break;
+            }
+            case 'scarf': ch = '='; break;
+            case 'nose': ch = '>'; break;
+            case 'hat': ch = '#'; break;
+            case 'coal': ch = 'o'; break;
+            case 'lanternFrame': ch = pt.y > -0.65 ? '+' : '|'; break;
+            case 'lanternGlow': {
+              const flick = 0.78 + 0.22 * Math.sin(tNow * 8.2 + pt.phase);
+              ch = flick > 0.85 ? '@' : '*';
+              lum = flick;
+              glow = pt.glow * flick;
+              rgb = [255, Math.round(188 + 45 * flick), Math.round(78 + 52 * flick)];
+              break;
+            }
+          }
+
+          rgb = applyStyle(rgb, lum, pt.type);
+          plot(pr.gx, pr.gy, pr.rz, ch, rgb, glow, pt.type);
+        }
+
+        // 2. Orbiting Magic Stardust Comet Trail
+        if (activeDecor.comet) {
+          const trailLen = 36;
+          for (let k = 0; k < trailLen; k++) {
+            const age = k / trailLen;
+            const ang = tNow * 1.35 - age * 2.15;
+            const hPhase = Math.sin(tNow * 0.55 - age * 0.9);
+            const y = 0.05 + hPhase * 1.28;
+            const tApprox = Math.max(0, Math.min(1, (y + 1.08) / 2.48));
+            const r = 1.48 - tApprox * 0.92 + Math.sin(ang * 2) * 0.08;
+            const pr = project(Math.cos(ang) * r, y, Math.sin(ang) * r);
+            if (!pr) continue;
+            const fade = 1 - age;
+            const ch = k === 0 ? cs.star[0] : k < 6 ? cs.star[1] : k < 16 ? cs.tinsel[2] : '·';
+            const hue = (44 + age * 145) % 360;
+            let rgb = k < 4 ? [255, 250, 200] : hslToRgb(hue, 0.92, 0.42 + fade * 0.36);
+            rgb = applyStyle(rgb, fade, 'star');
+            plot(pr.gx, pr.gy, pr.rz + 0.05, ch, rgb, fade * 1.05, 'star');
+          }
+        }
+
+        // 3. Falling 3D Snow
+        if (activeDecor.snow && state.snowCount > 0) {
+          const sc = Math.min(snowParticles.length, state.snowCount);
+          for (let i = 0; i < sc; i++) {
+            const s = snowParticles[i];
+            const ySpan = 4.4;
+            const curY = ((((s.y - tNow * s.speed + 1.9) % ySpan) + ySpan) % ySpan) - 1.9;
+            const curX = s.x + Math.sin(tNow * 0.8 + s.swayPhase) * s.swayAmp;
+            const curZ = s.z + Math.cos(tNow * 0.65 + s.swayPhase) * s.swayAmp;
+            const pr = project(curX, curY, curZ);
+            if (!pr) continue;
+            const ch = pr.rz > 1.0 ? cs.snow[0] : s.size > 0.65 ? cs.snow[1] : cs.snow[3];
+            const lum = Math.max(0.35, Math.min(0.95, 0.55 + pr.rz * 0.14));
+            let rgb = [Math.round(215 * lum + 40), Math.round(230 * lum + 25), 255];
+            rgb = applyStyle(rgb, lum, 'snow');
+            plot(pr.gx, pr.gy, pr.rz, ch, rgb, s.size > 0.82 ? 0.38 : 0, 'snow');
+          }
+        }
+
+        // 3b. Dropped Camera-Sculpted 3D ASCII Gifts + Impact Snow Puffs
+        renderDroppedGifts(project, rotNormal, lx, ly, lz, cs, fogFnFor(project), tNow, () => { renderedCount++; });
+
+        // 4. Optional ASCII Festive Greeting at bottom
+        if (state.showGreeting) {
+          const rawGreet = (state.greetingText || 'MERRY CHRISTMAS').trim().toUpperCase() || 'MERRY CHRISTMAS';
+          const spaced = rawGreet.split('').join(' ');
+          const greet = cols >= spaced.length + 8 ? `* *  ${spaced}  * *` : rawGreet;
+          const startX = Math.floor((cols - greet.length) * 0.5);
+          const gy = rows - 2;
+          if (gy > 2 && startX >= 0) {
+            for (let i = 0; i < greet.length; i++) {
+              const ch = greet[i];
+              if (ch === ' ') continue;
+              const isStar = ch === '*';
+              const tw = 0.72 + 0.28 * Math.sin(tNow * 3 + i * 0.35);
+              let rgb = isStar
+                ? [255, Math.round(210 + 40 * tw), 95]
+                : [Math.round(220 + 30 * tw), Math.round(232 + 20 * tw), 245];
+              rgb = applyStyle(rgb, tw, 'star');
+              plot(startX + i, gy, 10, ch, rgb, isStar ? 0.65 : 0.25, 'greeting');
+            }
+          }
+        }
+
+        // 5. Draw ASCII grid to canvas (2-pass: base crisp text, then glowing bloom pass)
+        const fs = state.fontSize;
+        ctx.font = `600 ${fs}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace`;
+        ctx.textBaseline = 'top';
+        ctx.shadowBlur = 0;
+
+        const glowFactor = state.glowIntensity;
+        const glowIndices = [];
+
+        for (let r = 0; r < rows; r++) {
+          const py = r * cellH;
+          const rowOff = r * cols;
+          for (let c = 0; c < cols; c++) {
+            const idx = rowOff + c;
+            const ch = charBuf[idx];
+            if (!ch) continue;
+            const g = glowBuf[idx];
+            if (g > 0.38 && glowFactor > 0.05) {
+              glowIndices.push(idx);
+              continue;
+            }
+            ctx.fillStyle = rgbCss(colorBuf[idx]);
+            ctx.fillText(ch, c * cellW, py);
+          }
+        }
+
+        if (glowIndices.length > 0 && glowFactor > 0.05) {
+          for (let i = 0; i < glowIndices.length; i++) {
+            const idx = glowIndices[i];
+            const c = idx % cols;
+            const r = (idx - c) / cols;
+            const rgb = colorBuf[idx];
+            const g = glowBuf[idx];
+            const css = rgbCss(rgb);
+            ctx.shadowColor = css;
+            ctx.shadowBlur = Math.min(16, (4 + g * 8) * glowFactor);
+            ctx.fillStyle = css;
+            ctx.fillText(charBuf[idx], c * cellW, r * cellH);
+          }
+          ctx.shadowBlur = 0;
+        }
+
+        // Update HUD readouts
+        const eul = Q.toEulerDeg(state.quat);
+        document.getElementById('readYaw').textContent = eul.yaw + '°';
+        document.getElementById('readPitch').textContent = eul.pitch + '°';
+        document.getElementById('readRoll').textContent = eul.roll + '°';
+        document.getElementById('readZoom').textContent = state.zoom.toFixed(1) + 'x';
+        document.getElementById('hudStats').textContent = renderedCount.toLocaleString() + ' pts';
+      }
+
+      // ============================================================
+      // SNAPSHOT PLAIN TEXT EXPORT
+      // ============================================================
+      function buildAsciiSnapshot() {
+        const lines = [];
+        let top = rows, bottom = -1, left = cols, right = -1;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (charBuf[r * cols + c]) {
+              if (r < top) top = r;
+              if (r > bottom) bottom = r;
+              if (c < left) left = c;
+              if (c > right) right = c;
+            }
+          }
+        }
+        if (bottom < top) return '';
+        for (let r = top; r <= bottom; r++) {
+          let line = '';
+          for (let c = left; c <= right; c++) {
+            line += charBuf[r * cols + c] || ' ';
+          }
+          lines.push(line.replace(/\s+$/, ''));
+        }
+        return lines.join('\n');
+      }
+
+      // ============================================================
+      // PRESET CAMERA ANGLES
+      // ============================================================
+      const PRESETS = {
+        front: () => Q.norm(Q.fromAxisAngle(1, 0, 0, 0.08)),
+        hero: () => Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, -0.32), Q.fromAxisAngle(0, 1, 0, 0.4))),
+        top: () => Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, 1.38), Q.fromAxisAngle(0, 1, 0, 0.2))),
+        under: () => Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, -1.32), Q.fromAxisAngle(0, 1, 0, -0.3))),
+        side: () => Q.norm(Q.mul(Q.fromAxisAngle(0, 0, 1, 0.45), Q.mul(Q.fromAxisAngle(1, 0, 0, 0.25), Q.fromAxisAngle(0, 1, 0, 0.9)))),
+      };
+
+      // ============================================================
+      // INTERACTION: FREE 3D TRACKBALL DRAG, ROLL, ZOOM, KEYS
+      // ============================================================
+      let dragging = false;
+      let lastX = 0, lastY = 0;
+      let activePointers = new Map();
+      let lastPinchDist = null;
+      let hintHidden = false;
+
+      function hideHint() {
+        if (!hintHidden) {
+          hintHidden = true;
+          const h = document.getElementById('dragHint');
+          if (h) h.style.opacity = '0';
+        }
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+          dragging = true;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          state.targetQuat = null;
+          state.velX = 0;
+          state.velY = 0;
+          state.velZ = 0;
+          canvas.classList.add('dragging');
+          hideHint();
+        } else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist) {
+            state.zoom = Math.max(0.55, Math.min(2.2, state.zoom * (dist / lastPinchDist)));
+            document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        if (e.shiftKey || e.buttons === 2) {
+          // Z-axis roll rotation
+          const dz = dx * 0.008;
+          state.quat = Q.norm(Q.mul(Q.fromAxisAngle(0, 0, 1, -dz), state.quat));
+          state.velZ = -dz;
+        } else {
+          // Full trackball free rotation in camera space!
+          const ry = dx * 0.0085;
+          const rx = dy * 0.0085;
+          const qy = Q.fromAxisAngle(0, 1, 0, ry);
+          const qx = Q.fromAxisAngle(1, 0, 0, rx);
+          state.quat = Q.norm(Q.mul(Q.mul(qy, qx), state.quat));
+          state.velY = ry;
+          state.velX = rx;
+        }
+      });
+
+      function endPointer(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) lastPinchDist = null;
+        if (activePointers.size === 0) {
+          dragging = false;
+          canvas.classList.remove('dragging');
+        }
+      }
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      canvas.addEventListener('dblclick', () => {
+        state.targetQuat = PRESETS.front();
+        state.zoom = 1.05;
+        document.getElementById('sliderZoom').value = '1.05';
+      });
+
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const factor = e.deltaY > 0 ? 0.93 : 1.075;
+          state.zoom = Math.max(0.55, Math.min(2.2, state.zoom * factor));
+          document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+        },
+        { passive: false }
+      );
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isDropModalOpen()) {
+          closeDropModal();
+          return;
+        }
+        if (isDropModalOpen()) return;
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const step = 0.09;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          toggleSpin();
+        } else if (e.key === 'r' || e.key === 'R') {
+          resetView();
+        } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+          state.targetQuat = null;
+          state.velY = -step * 0.55;
+        } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+          state.targetQuat = null;
+          state.velY = step * 0.55;
+        } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+          state.targetQuat = null;
+          state.velX = -step * 0.55;
+        } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+          state.targetQuat = null;
+          state.velX = step * 0.55;
+        } else if (e.key === 'q' || e.key === 'Q') {
+          state.targetQuat = null;
+          state.velZ = step * 0.6;
+        } else if (e.key === 'e' || e.key === 'E') {
+          state.targetQuat = null;
+          state.velZ = -step * 0.6;
+        } else if (e.key === '+' || e.key === '=') {
+          state.zoom = Math.min(2.2, state.zoom + 0.1);
+          document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+        } else if (e.key === '-' || e.key === '_') {
+          state.zoom = Math.max(0.55, state.zoom - 0.1);
+          document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+        }
+      });
+
+      // ============================================================
+      // UI BINDINGS & THEME SYNC
+      // ============================================================
+      function syncViewportChrome() {
+        const st = STYLES[state.colorStyle];
+        const hudEls = [
+          document.getElementById('hudMode'),
+          document.getElementById('hudStats'),
+          document.getElementById('dragHint'),
+          document.getElementById('presetBar'),
+          document.getElementById('zoomBar'),
+          document.getElementById('toast'),
+        ];
+        hudEls.forEach((el) => {
+          if (!el) return;
+          el.style.background = st.hudBg;
+          el.style.borderColor = st.hudBorder;
+          el.style.color = st.hudText || 'var(--foreground)';
+        });
+        document.getElementById('hudMode').textContent = st.label;
+      }
+
+      function renderDecorCheckboxes() {
+        const host = document.getElementById('decorList');
+        host.innerHTML = '';
+        DECOR_META.forEach((item) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.decor = item.key;
+          const active = state.decor[item.key];
+          btn.className = `px-2 py-1.5 rounded-lg border text-left transition flex items-center gap-1.5 ${
+            active
+              ? 'chip-active border-transparent'
+              : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]'
+          }`;
+          btn.innerHTML = `<span class="inline-block w-1.5 h-1.5 rounded-full ${active ? 'bg-current' : 'bg-[var(--border)]'}"></span><span class="truncate">${item.label}</span>`;
+          btn.addEventListener('click', () => {
+            state.decor[item.key] = !state.decor[item.key];
+            renderDecorCheckboxes();
+          });
+          host.appendChild(btn);
+        });
+      }
+
+      function toggleSpin() {
+        state.autoSpin = !state.autoSpin;
+        const btn = document.getElementById('btnSpin');
+        btn.classList.toggle('chip-active', state.autoSpin);
+      }
+
+      function resetView() {
+        state.targetQuat = Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, 0.14), Q.fromAxisAngle(0, 1, 0, -0.35)));
+        state.velX = 0;
+        state.velY = 0;
+        state.velZ = 0;
+        state.zoom = 1.05;
+        document.getElementById('sliderZoom').value = '1.05';
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          t.style.opacity = '0';
+        }, 1800);
+      }
+
+      document.getElementById('btnSpin').addEventListener('click', toggleSpin);
+      document.getElementById('btnReset').addEventListener('click', resetView);
+      document.getElementById('btnTogglePanel').addEventListener('click', () => {
+        const p = document.getElementById('controlPanel');
+        p.classList.toggle('hidden');
+        p.classList.toggle('flex');
+      });
+
+      document.getElementById('btnCopy').addEventListener('click', async () => {
+        const txt = buildAsciiSnapshot();
+        try {
+          await navigator.clipboard.writeText(txt);
+          showToast('Copied ASCII frame to clipboard!');
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Copied ASCII frame!');
+        }
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          if (PRESETS[key]) {
+            state.targetQuat = PRESETS[key]();
+            state.velX = 0;
+            state.velY = 0;
+            state.velZ = 0;
+          }
+        });
+      });
+
+      document.getElementById('btnZoomIn').addEventListener('click', () => {
+        state.zoom = Math.min(2.2, state.zoom + 0.14);
+        document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+      });
+      document.getElementById('btnZoomOut').addEventListener('click', () => {
+        state.zoom = Math.max(0.55, state.zoom - 0.14);
+        document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+      });
+      document.getElementById('sliderZoom').addEventListener('input', (e) => {
+        state.zoom = parseFloat(e.target.value);
+      });
+
+      document.querySelectorAll('.light-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.lightMode = btn.dataset.light;
+          document.getElementById('lightLabel').textContent = LIGHT_NAMES[state.lightMode];
+          document.querySelectorAll('.light-btn').forEach((b) => b.classList.toggle('chip-active', b === btn));
+        });
+      });
+
+      document.querySelectorAll('.style-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.colorStyle = btn.dataset.style;
+          document.querySelectorAll('.style-btn').forEach((b) => b.classList.toggle('chip-active', b === btn));
+          syncViewportChrome();
+        });
+      });
+
+      document.querySelectorAll('.charset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.charset = btn.dataset.charset;
+          document.querySelectorAll('.charset-btn').forEach((b) => b.classList.toggle('chip-active', b === btn));
+        });
+      });
+
+      document.getElementById('btnAllDecor').addEventListener('click', () => {
+        DECOR_META.forEach((d) => (state.decor[d.key] = true));
+        renderDecorCheckboxes();
+      });
+      document.getElementById('btnClearDecor').addEventListener('click', () => {
+        DECOR_META.forEach((d) => (state.decor[d.key] = d.key === 'star' || d.key === 'lights'));
+        renderDecorCheckboxes();
+      });
+
+      document.getElementById('sliderSpeed').addEventListener('input', (e) => {
+        state.spinSpeed = parseFloat(e.target.value);
+        document.getElementById('valSpeed').textContent = state.spinSpeed.toFixed(2);
+      });
+      document.getElementById('sliderGlow').addEventListener('input', (e) => {
+        state.glowIntensity = parseFloat(e.target.value);
+        document.getElementById('valGlow').textContent = state.glowIntensity.toFixed(2);
+      });
+      document.getElementById('sliderFont').addEventListener('input', (e) => {
+        state.fontSize = parseInt(e.target.value, 10);
+        document.getElementById('valFont').textContent = state.fontSize + 'px';
+        recomputeGrid();
+      });
+      document.getElementById('sliderSnow').addEventListener('input', (e) => {
+        state.snowCount = parseInt(e.target.value, 10);
+        document.getElementById('valSnow').textContent = state.snowCount;
+      });
+
+      document.getElementById('btnShuffle').addEventListener('click', () => {
+        state.seed = Math.floor(Math.random() * 99999999);
+        buildScene(state.seed);
+        showToast('Shuffled decorations!');
+      });
+
+      document.getElementById('btnGreet').addEventListener('click', (e) => {
+        state.showGreeting = !state.showGreeting;
+        e.currentTarget.classList.toggle('chip-active', state.showGreeting);
+      });
+
+      window.addEventListener('themechange', () => {
+        syncViewportChrome();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      if (window.ResizeObserver) {
+        new ResizeObserver(resizeCanvas).observe(wrap);
+      }
+
+      // ============================================================
+      // MAIN ANIMATION LOOP
+      // ============================================================
+      let lastTs = performance.now();
+      function tick(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        const tSec = ts / 1000;
+
+        if (state.targetQuat) {
+          state.quat = Q.slerp(state.quat, state.targetQuat, Math.min(1, dt * 7.5));
+          const dot = Math.abs(
+            state.quat[0] * state.targetQuat[0] +
+            state.quat[1] * state.targetQuat[1] +
+            state.quat[2] * state.targetQuat[2] +
+            state.quat[3] * state.targetQuat[3]
+          );
+          if (dot > 0.9999) {
+            state.quat = state.targetQuat;
+            state.targetQuat = null;
+          }
+        } else if (!dragging) {
+          // Smooth inertia decay
+          if (Math.abs(state.velX) > 0.0002 || Math.abs(state.velY) > 0.0002 || Math.abs(state.velZ) > 0.0002) {
+            const qy = Q.fromAxisAngle(0, 1, 0, state.velY);
+            const qx = Q.fromAxisAngle(1, 0, 0, state.velX);
+            const qz = Q.fromAxisAngle(0, 0, 1, state.velZ);
+            state.quat = Q.norm(Q.mul(qz, Q.mul(qy, Q.mul(qx, state.quat))));
+            const damp = Math.pow(0.04, dt);
+            state.velX *= damp;
+            state.velY *= damp;
+            state.velZ *= damp;
+          } else if (state.autoSpin && Math.abs(state.spinSpeed) > 0.005) {
+            // Gentle world-Y turntable spin (respects tilted pitch/roll!)
+            state.quat = Q.norm(Q.mul(state.quat, Q.fromAxisAngle(0, 1, 0, state.spinSpeed * dt)));
+          }
+        }
+
+        updateAudioAnalysis(dt);
+        updateDroppedGifts(dt);
+        renderFrame(tSec);
+        if (isDropModalOpen()) {
+          updateCameraPreview(tSec);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      // ============================================================
+      // CAMERA -> 3D ASCII SILHOUETTE SCULPTURE GIFT DROP SYSTEM
+      // ============================================================
+      const droppedGifts = [];
+      const impactPuffs = [];
+      const giftDropConfig = {
+        removeBg: true,
+        addBow: true,
+        threshold: 42,
+        depth: 0.26,
+        size: 0.56,
+      };
+
+      const dropModal = document.getElementById('dropModal');
+      const camVideo = document.getElementById('camVideo');
+      const camOverlay = document.getElementById('camOverlay');
+      const camOverlayCtx = camOverlay.getContext('2d');
+      const camPlaceholder = document.getElementById('camPlaceholder');
+      const camNotice = document.getElementById('camNotice');
+      const camNoticeText = document.getElementById('camNoticeText');
+      const giftPreviewCanvas = document.getElementById('giftPreviewCanvas');
+      const giftPreviewCtx = giftPreviewCanvas.getContext('2d');
+      const offscreenWork = document.createElement('canvas');
+      const offscreenCtx = offscreenWork.getContext('2d', { willReadFrequently: true });
+
+      let mediaStream = null;
+      let camReady = false;
+      let refBgFrame = null;      // { data: Uint8ClampedArray, w, h }
+      let uploadedSource = null;  // HTMLImageElement or HTMLCanvasElement
+      let currentSculpture = null;
+      let countdownTimer = null;
+      let previewAngle = 0;
+      let lastMaskExtractTs = 0;
+      let lastSampleChoice = 'heart';
+
+      function isDropModalOpen() {
+        return !dropModal.classList.contains('hidden');
+      }
+
+      function fogFnFor() {
+        return (rz) => Math.max(0.45, Math.min(1.08, 0.78 + rz * 0.14));
+      }
+
+      function updateDroppedBadges() {
+        const n = droppedGifts.length;
+        const badge = document.getElementById('headerDropBadge');
+        if (badge) {
+          badge.textContent = String(n);
+          badge.classList.toggle('hidden', n === 0);
+        }
+        const lbl = document.getElementById('droppedCountLabel');
+        if (lbl) lbl.textContent = `${n} dropped`;
+      }
+
+      // Compute RGB Euclidean distance
+      function rgbDist(r1, g1, b1, r2, g2, b2) {
+        const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      }
+
+      // Estimate up to 3 border background color clusters from frame perimeter
+      function estimateBorderColors(data, w, h) {
+        const samples = [];
+        const step = 1;
+        for (let x = 0; x < w; x += step) {
+          for (const y of [0, 1, h - 2, h - 1]) {
+            const idx = (y * w + x) * 4;
+            if (data[idx + 3] > 30) samples.push([data[idx], data[idx + 1], data[idx + 2]]);
+          }
+        }
+        for (let y = 2; y < h - 2; y += step) {
+          for (const x of [0, 1, w - 2, w - 1]) {
+            const idx = (y * w + x) * 4;
+            if (data[idx + 3] > 30) samples.push([data[idx], data[idx + 1], data[idx + 2]]);
+          }
+        }
+        if (samples.length === 0) return [[0, 0, 0]];
+        // Simple greedy clustering up to 4 buckets
+        const clusters = [];
+        for (let i = 0; i < samples.length; i++) {
+          const s = samples[i];
+          let matched = null;
+          for (let c = 0; c < clusters.length; c++) {
+            const cl = clusters[c];
+            if (rgbDist(s[0], s[1], s[2], cl.r, cl.g, cl.b) < 38) {
+              matched = cl;
+              break;
+            }
+          }
+          if (matched) {
+            matched.n++;
+            matched.r += (s[0] - matched.r) / matched.n;
+            matched.g += (s[1] - matched.g) / matched.n;
+            matched.b += (s[2] - matched.b) / matched.n;
+          } else if (clusters.length < 4) {
+            clusters.push({ r: s[0], g: s[1], b: s[2], n: 1 });
+          }
+        }
+        return clusters.map((c) => [c.r, c.g, c.b]);
+      }
+
+      // Draw cropped square region from active source (video or uploaded image/sample)
+      function sampleSourceGrid(sourceEl, gridW, gridH, mirror) {
+        const sw = sourceEl.videoWidth || sourceEl.width;
+        const sh = sourceEl.videoHeight || sourceEl.height;
+        if (!sw || !sh) return null;
+
+        // Center crop matching target box (72% of smaller dimension for webcam, 100% for image/sample)
+        const isLive = sourceEl === camVideo;
+        const cropScale = isLive ? 0.68 : 0.96;
+        const side = Math.min(sw, sh) * cropScale;
+        const sx = (sw - side) * 0.5;
+        const sy = (sh - side) * 0.5;
+
+        offscreenWork.width = gridW;
+        offscreenWork.height = gridH;
+        offscreenCtx.save();
+        offscreenCtx.clearRect(0, 0, gridW, gridH);
+        if (mirror) {
+          offscreenCtx.translate(gridW, 0);
+          offscreenCtx.scale(-1, 1);
+        }
+        offscreenCtx.drawImage(sourceEl, sx, sy, side, side, 0, 0, gridW, gridH);
+        offscreenCtx.restore();
+        return offscreenCtx.getImageData(0, 0, gridW, gridH);
+      }
+
+      // Extract foreground mask + colors from sampled ImageData
+      function extractSculptureFromImageData(imgData, w, h, opts) {
+        const data = imgData.data;
+        const removeBg = opts.removeBg;
+        const thresh = opts.threshold;
+        const hasRef = opts.refData && opts.refData.w === w && opts.refData.h === h && !opts.ignoreRef;
+
+        // Detect if image has meaningful alpha transparency (e.g. PNG cutouts or sample shapes)
+        let alphaTransparentCount = 0;
+        for (let i = 0; i < w * h; i++) {
+          if (data[i * 4 + 3] < 128) alphaTransparentCount++;
+        }
+        const useAlphaMask = alphaTransparentCount > w * h * 0.12;
+
+        const borderClusters = removeBg && !hasRef && !useAlphaMask ? estimateBorderColors(data, w, h) : [];
+        const mask = new Uint8Array(w * h);
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const p4 = idx * 4;
+            const r = data[p4], g = data[p4 + 1], b = data[p4 + 2], a = data[p4 + 3];
+            if (a < 100) {
+              mask[idx] = 0;
+              continue;
+            }
+            if (!removeBg || useAlphaMask) {
+              mask[idx] = 1;
+              continue;
+            }
+            if (hasRef) {
+              const br = opts.refData.data[p4];
+              const bg = opts.refData.data[p4 + 1];
+              const bb = opts.refData.data[p4 + 2];
+              const d = rgbDist(r, g, b, br, bg, bb);
+              mask[idx] = d > thresh ? 1 : 0;
+            } else {
+              let minD = 9999;
+              for (let c = 0; c < borderClusters.length; c++) {
+                const cl = borderClusters[c];
+                const d = rgbDist(r, g, b, cl[0], cl[1], cl[2]);
+                if (d < minD) minD = d;
+              }
+              mask[idx] = minD > thresh ? 1 : 0;
+            }
+          }
+        }
+
+        // Light despeckle: remove isolated single-cell foreground noise
+        const clean = new Uint8Array(mask);
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            let n = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                if (mask[(y + dy) * w + (x + dx)]) n++;
+              }
+            }
+            if (mask[idx] === 1 && n <= 1) clean[idx] = 0;
+            else if (mask[idx] === 0 && n >= 7) clean[idx] = 1;
+          }
+        }
+
+        // Compute tight bounding box
+        let minX = w, maxX = -1, minY = h, maxY = -1, fgCount = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (clean[y * w + x]) {
+              fgCount++;
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (fgCount < 6) {
+          return { points: [], mask: clean, w, h, halfW: 0.2, halfH: 0.2, halfD: 0.1 };
+        }
+
+        // Compute distance transform from background for smooth rounded 3D pillow extrusion
+        const dist = new Float32Array(w * h);
+        const queue = [];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            if (!clean[idx]) {
+              dist[idx] = 0;
+              queue.push(idx);
+            } else if (x === 0 || x === w - 1 || y === 0 || y === h - 1) {
+              dist[idx] = 1;
+            } else {
+              dist[idx] = 999;
+            }
+          }
+        }
+        let head = 0;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        while (head < queue.length) {
+          const cur = queue[head++];
+          const cx = cur % w, cy = (cur - cx) / w;
+          const cd = dist[cur];
+          for (let d = 0; d < 4; d++) {
+            const nx = cx + dirs[d][0], ny = cy + dirs[d][1];
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+            const nIdx = ny * w + nx;
+            if (dist[nIdx] > cd + 1) {
+              dist[nIdx] = cd + 1;
+              queue.push(nIdx);
+            }
+          }
+        }
+        let maxDist = 1;
+        for (let i = 0; i < w * h; i++) {
+          if (clean[i] && dist[i] > maxDist && dist[i] < 900) maxDist = dist[i];
+        }
+
+        const bw = maxX - minX + 1;
+        const bh = maxY - minY + 1;
+        const maxSpan = Math.max(bw, bh);
+        const cellStep = opts.size / maxSpan;
+        const maxHalfDepth = opts.depth * 0.5 * (opts.size / 0.56);
+        const midX = (minX + maxX) * 0.5;
+        const midY = (minY + maxY) * 0.5;
+
+        const points = [];
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const idx = y * w + x;
+            if (!clean[idx]) continue;
+            const p4 = idx * 4;
+            const r = data[p4], g = data[p4 + 1], b = data[p4 + 2];
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+            const lx = (x - midX) * cellStep;
+            const ly = (midY - y) * cellStep; // Y up
+
+            const dn = Math.min(1, Math.max(0.15, (dist[idx] > 900 ? maxDist : dist[idx]) / maxDist));
+            const hd = Math.max(0.025, maxHalfDepth * Math.pow(dn, 0.58));
+
+            // Estimate silhouette slope normal from distance gradient
+            const dl = x > 0 ? dist[idx - 1] : 0;
+            const dr = x < w - 1 ? dist[idx + 1] : 0;
+            const du = y > 0 ? dist[idx - w] : 0;
+            const dd = y < h - 1 ? dist[idx + w] : 0;
+            const gnx = (dl - dr) * 0.55;
+            const gny = (dd - du) * 0.55;
+            const fnLen = Math.hypot(gnx, gny, 1) || 1;
+
+            // Front surface
+            points.push({
+              lx, ly, lz: hd,
+              nx: gnx / fnLen, ny: gny / fnLen, nz: 1 / fnLen,
+              rgb: [r, g, b],
+              lum,
+              isRim: false,
+            });
+            // Back surface
+            points.push({
+              lx, ly, lz: -hd,
+              nx: gnx / fnLen, ny: gny / fnLen, nz: -1 / fnLen,
+              rgb: [Math.round(r * 0.9), Math.round(g * 0.9), Math.round(b * 0.9)],
+              lum,
+              isRim: false,
+            });
+
+            // Side wall rim extrusion where adjacent to background
+            let edgeX = 0, edgeY = 0;
+            let isEdge = false;
+            if (x === 0 || !clean[idx - 1]) { edgeX -= 1; isEdge = true; }
+            if (x === w - 1 || !clean[idx + 1]) { edgeX += 1; isEdge = true; }
+            if (y === 0 || !clean[idx - w]) { edgeY += 1; isEdge = true; }
+            if (y === h - 1 || !clean[idx + w]) { edgeY -= 1; isEdge = true; }
+
+            if (isEdge) {
+              const el = Math.hypot(edgeX, edgeY) || 1;
+              const layers = Math.max(1, Math.min(4, Math.round((hd * 2) / 0.055)));
+              for (let k = 1; k < layers; k++) {
+                const lz = -hd + (k / layers) * (hd * 2);
+                points.push({
+                  lx, ly, lz,
+                  nx: edgeX / el, ny: edgeY / el, nz: 0,
+                  rgb: [Math.round(r * 0.85), Math.round(g * 0.85), Math.round(b * 0.85)],
+                  lum: lum * 0.9,
+                  isRim: true,
+                });
+              }
+            }
+          }
+        }
+
+        // Optional festive golden/crimson ribbon bow perched on top center of the sculpture!
+        if (opts.addBow && points.length > 0) {
+          const topY = (midY - minY) * cellStep + cellStep * 0.9;
+          for (let side of [-1, 1]) {
+            for (let i = 0; i < 6; i++) {
+              const a = (i / 6) * Math.PI * 2;
+              points.push({
+                lx: side * (0.065 + 0.045 * Math.cos(a)),
+                ly: topY + 0.032 * Math.sin(a),
+                lz: Math.sin(a * 2) * 0.025,
+                nx: side * 0.4, ny: 0.6, nz: 0.7,
+                rgb: [244, 63, 94],
+                lum: 0.92,
+                isBow: true,
+              });
+            }
+          }
+          points.push({
+            lx: 0, ly: topY, lz: 0.025,
+            nx: 0, ny: 0.4, nz: 1,
+            rgb: [255, 224, 96],
+            lum: 1.0,
+            isBowKnot: true,
+          });
+        }
+
+        return {
+          points,
+          mask: clean,
+          w,
+          h,
+          halfW: (bw * cellStep) * 0.5,
+          halfH: (bh * cellStep) * 0.5,
+          halfD: maxHalfDepth,
+        };
+      }
+
+      // Generate built-in sample gift canvases (transparent PNG-style artwork!)
+      function makeSampleCanvas(kind) {
+        const c = document.createElement('canvas');
+        c.width = 160;
+        c.height = 160;
+        const g = c.getContext('2d');
+        g.clearRect(0, 0, 160, 160);
+
+        if (kind === 'heart') {
+          const grad = g.createRadialGradient(64, 58, 12, 80, 82, 70);
+          grad.addColorStop(0, '#ff8fa3');
+          grad.addColorStop(0.55, '#e11d48');
+          grad.addColorStop(1, '#9f1239');
+          g.fillStyle = grad;
+          g.beginPath();
+          g.moveTo(80, 134);
+          g.bezierCurveTo(22, 98, 16, 46, 52, 34);
+          g.bezierCurveTo(68, 28, 76, 42, 80, 52);
+          g.bezierCurveTo(84, 42, 92, 28, 108, 34);
+          g.bezierCurveTo(144, 46, 138, 98, 80, 134);
+          g.closePath();
+          g.fill();
+          // Gloss highlight
+          g.fillStyle = 'rgba(255,255,255,0.45)';
+          g.beginPath();
+          g.ellipse(54, 54, 12, 7, -0.5, 0, Math.PI * 2);
+          g.fill();
+        } else if (kind === 'mug') {
+          // Steam wisps
+          g.strokeStyle = '#e2e8f0';
+          g.lineWidth = 5;
+          g.lineCap = 'round';
+          for (const sx of [56, 76, 96]) {
+            g.beginPath();
+            g.moveTo(sx, 48);
+            g.bezierCurveTo(sx - 8, 34, sx + 8, 24, sx, 14);
+            g.stroke();
+          }
+          // Handle
+          g.strokeStyle = '#dc2626';
+          g.lineWidth = 14;
+          g.beginPath();
+          g.arc(112, 94, 24, -Math.PI * 0.45, Math.PI * 0.45);
+          g.stroke();
+          // Mug body
+          g.fillStyle = '#dc2626';
+          g.beginPath();
+          g.roundRect(36, 56, 80, 82, 16);
+          g.fill();
+          // Festive stripe
+          g.fillStyle = '#fef3c7';
+          g.fillRect(36, 88, 80, 18);
+          // Cocoa top
+          g.fillStyle = '#78350f';
+          g.beginPath();
+          g.ellipse(76, 58, 38, 10, 0, 0, Math.PI * 2);
+          g.fill();
+          // Marshmallows
+          g.fillStyle = '#ffffff';
+          g.fillRect(58, 52, 12, 8);
+          g.fillRect(78, 50, 13, 9);
+        } else if (kind === 'duck') {
+          // Body
+          g.fillStyle = '#facc15';
+          g.beginPath();
+          g.ellipse(84, 104, 46, 32, 0, 0, Math.PI * 2);
+          g.fill();
+          // Tail
+          g.beginPath();
+          g.moveTo(118, 86);
+          g.lineTo(142, 74);
+          g.lineTo(126, 108);
+          g.closePath();
+          g.fill();
+          // Head
+          g.beginPath();
+          g.arc(58, 60, 28, 0, Math.PI * 2);
+          g.fill();
+          // Wing
+          g.fillStyle = '#eab308';
+          g.beginPath();
+          g.ellipse(90, 104, 22, 14, -0.15, 0, Math.PI * 2);
+          g.fill();
+          // Beak
+          g.fillStyle = '#f97316';
+          g.beginPath();
+          g.ellipse(29, 64, 15, 8, 0, 0, Math.PI * 2);
+          g.fill();
+          // Eye
+          g.fillStyle = '#0f172a';
+          g.beginPath();
+          g.arc(50, 54, 4.5, 0, Math.PI * 2);
+          g.fill();
+          // Santa hat
+          g.fillStyle = '#e11d48';
+          g.beginPath();
+          g.moveTo(38, 42);
+          g.lineTo(74, 38);
+          g.lineTo(66, 10);
+          g.closePath();
+          g.fill();
+          g.fillStyle = '#f8fafc';
+          g.fillRect(36, 38, 42, 9);
+          g.beginPath();
+          g.arc(68, 12, 7, 0, Math.PI * 2);
+          g.fill();
+        } else {
+          // Star Gift Box
+          g.fillStyle = '#2563eb';
+          g.beginPath();
+          g.roundRect(32, 46, 96, 92, 10);
+          g.fill();
+          g.fillStyle = '#1d4ed8';
+          g.fillRect(28, 42, 104, 22);
+          g.fillStyle = '#facc15';
+          g.fillRect(70, 42, 20, 96);
+          g.fillRect(32, 86, 96, 18);
+          // Gold star emblem
+          g.fillStyle = '#fef08a';
+          g.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const ang = (i / 10) * Math.PI * 2 - Math.PI / 2;
+            const rr = i % 2 === 0 ? 22 : 10;
+            const sx = 80 + Math.cos(ang) * rr;
+            const sy = 95 + Math.sin(ang) * rr;
+            if (i === 0) g.moveTo(sx, sy);
+            else g.lineTo(sx, sy);
+          }
+          g.closePath();
+          g.fill();
+        }
+        return c;
+      }
+
+      // Pick a nice non-overlapping landing spot around the tree skirt
+      function pickLandingSpot() {
+        const occupied = [
+          [-1.16, 0.62], // snowman
+          [1.15, 0.65],  // lantern
+          ...droppedGifts.map((g) => [g.targetX, g.targetZ]),
+        ];
+        let best = { x: 0.9, z: 1.05, score: -1 };
+        for (let attempt = 0; attempt < 28; attempt++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 1.08 + Math.random() * 0.56;
+          const x = Math.cos(a) * r;
+          const z = Math.sin(a) * r;
+          let minD = 999;
+          for (const [ox, oz] of occupied) {
+            const d = Math.hypot(x - ox, z - oz);
+            if (d < minD) minD = d;
+          }
+          if (minD > best.score) {
+            best = { x, z, score: minD };
+          }
+        }
+        return { x: best.x, z: best.z };
+      }
+
+      function spawnImpactBurst(x, y, z, accentRgb) {
+        const count = 22;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+          const spd = 0.7 + Math.random() * 1.15;
+          impactPuffs.push({
+            x,
+            y: y + 0.04,
+            z,
+            vx: Math.cos(a) * spd,
+            vy: 0.8 + Math.random() * 1.2,
+            vz: Math.sin(a) * spd,
+            life: 0.55 + Math.random() * 0.35,
+            maxLife: 0.9,
+            rgb: i % 3 === 0 && accentRgb ? accentRgb : [230, 244, 255],
+            ch: i % 2 === 0 ? '*' : '·',
+          });
+        }
+      }
+
+      function spawnDroppedGift(sculpture) {
+        if (!sculpture || sculpture.points.length === 0) {
+          showToast('No object detected — lower sensitivity or try a sample!');
+          return;
+        }
+        const spot = pickLandingSpot();
+        const yawOut = Math.atan2(spot.x, spot.z);
+        const startX = spot.x * 1.05 + (Math.random() - 0.5) * 0.25;
+        const startZ = spot.z * 1.05 + (Math.random() - 0.5) * 0.25;
+        const gift = {
+          points: sculpture.points,
+          halfW: sculpture.halfW,
+          halfH: sculpture.halfH,
+          halfD: sculpture.halfD,
+          x: startX,
+          y: 2.55 + Math.random() * 0.35,
+          z: startZ,
+          targetX: spot.x,
+          targetZ: spot.z,
+          vx: (spot.x - startX) * 1.1,
+          vy: -0.25,
+          vz: (spot.z - startZ) * 1.1,
+          q: Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, (Math.random() - 0.5) * 1.6), Q.fromAxisAngle(0, 1, 0, Math.random() * Math.PI * 2))),
+          wx: (Math.random() - 0.5) * 5.2,
+          wy: (Math.random() - 0.5) * 6.5,
+          wz: (Math.random() - 0.5) * 4.4,
+          restQ: Q.norm(Q.mul(Q.fromAxisAngle(0, 1, 0, yawOut), Q.fromAxisAngle(1, 0, 0, (Math.random() - 0.5) * 0.14))),
+          bounces: 0,
+          settled: false,
+          groundY: -1.6 + sculpture.halfH * 0.96,
+          accentRgb: sculpture.points[Math.floor(sculpture.points.length * 0.5)].rgb,
+        };
+        droppedGifts.push(gift);
+        if (droppedGifts.length > 14) droppedGifts.shift();
+        updateDroppedBadges();
+        showToast('Gift dropped from the sky!');
+      }
+
+      function updateDroppedGifts(dt) {
+        const gAcc = -6.4;
+        for (let i = 0; i < droppedGifts.length; i++) {
+          const g = droppedGifts[i];
+          if (g.settled) continue;
+
+          g.vy += gAcc * dt;
+          g.x += g.vx * dt;
+          g.y += g.vy * dt;
+          g.z += g.vz * dt;
+
+          // Tumble rotation while falling/bouncing
+          const qStep = Q.norm(Q.mul(
+            Q.fromAxisAngle(0, 1, 0, g.wy * dt),
+            Q.mul(Q.fromAxisAngle(1, 0, 0, g.wx * dt), Q.fromAxisAngle(0, 0, 1, g.wz * dt))
+          ));
+          g.q = Q.norm(Q.mul(qStep, g.q));
+
+          // Ground bounce check
+          if (g.y <= g.groundY) {
+            g.y = g.groundY;
+            if (g.bounces === 0) {
+              spawnImpactBurst(g.x, -1.58, g.z, g.accentRgb);
+            }
+            g.bounces++;
+            if (Math.abs(g.vy) > 0.72 && g.bounces < 4) {
+              g.vy = -g.vy * 0.44;
+              g.vx *= 0.45;
+              g.vz *= 0.45;
+              g.wx *= 0.35;
+              g.wy *= 0.35;
+              g.wz *= 0.35;
+            } else {
+              g.vy = 0;
+              g.vx = 0;
+              g.vz = 0;
+              g.settled = true;
+            }
+          }
+          // Smoothly upright onto landing orientation as it finishes bouncing
+          if (g.bounces >= 2) {
+            g.q = Q.slerp(g.q, g.restQ, Math.min(1, dt * 8.5));
+          }
+        }
+        // Finish upright snap after settled
+        for (let i = 0; i < droppedGifts.length; i++) {
+          const g = droppedGifts[i];
+          if (g.settled) {
+            g.q = Q.slerp(g.q, g.restQ, Math.min(1, dt * 10));
+          }
+        }
+
+        // Update impact snow puff particles
+        for (let i = impactPuffs.length - 1; i >= 0; i--) {
+          const p = impactPuffs[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            impactPuffs.splice(i, 1);
+            continue;
+          }
+          p.vy -= 3.6 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+        }
+      }
+
+      function renderDroppedGifts(project, rotNormal, lx, ly, lz, cs, fogFn, tNow, incCount) {
+        for (let gi = 0; gi < droppedGifts.length; gi++) {
+          const g = droppedGifts[gi];
+          const gm = Q.toMatrix(g.q);
+          for (let i = 0; i < g.points.length; i++) {
+            const pt = g.points[i];
+            const wx = g.x + gm[0] * pt.lx + gm[1] * pt.ly + gm[2] * pt.lz;
+            const wy = g.y + gm[3] * pt.lx + gm[4] * pt.ly + gm[5] * pt.lz;
+            const wz = g.z + gm[6] * pt.lx + gm[7] * pt.ly + gm[8] * pt.lz;
+            const pr = project(wx, wy, wz);
+            if (!pr) continue;
+            incCount();
+
+            const wnx = gm[0] * pt.nx + gm[1] * pt.ny + gm[2] * pt.nz;
+            const wny = gm[3] * pt.nx + gm[4] * pt.ny + gm[5] * pt.nz;
+            const wnz = gm[6] * pt.nx + gm[7] * pt.ny + gm[8] * pt.nz;
+            const [rnx, rny, rnz] = rotNormal(wnx, wny, wnz);
+            const ndl = Math.max(0.12, rnx * lx + rny * ly + rnz * lz);
+            const fog = fogFn(pr.rz);
+
+            let ch = '@';
+            let glow = 0.08;
+            if (pt.isBowKnot) {
+              ch = cs.bauble[0];
+              glow = 0.65;
+            } else if (pt.isBow) {
+              ch = state.charset === 'minimal' ? '◆' : '@';
+              glow = 0.35;
+            } else if (pt.isRim) {
+              ch = cs.gift[Math.min(cs.gift.length - 1, Math.floor((0.35 + ndl * 0.55) * cs.gift.length))];
+            } else {
+              const ramp = cs.gift;
+              const sVal = Math.min(0.99, Math.max(0, pt.lum * 0.58 + ndl * 0.42));
+              ch = ramp[Math.floor(sVal * (ramp.length - 1))];
+              if (pt.lum > 0.85) glow = 0.25;
+            }
+
+            const boost = fog * (0.58 + ndl * 0.62);
+            let rgb = [
+              Math.min(255, Math.round(pt.rgb[0] * boost)),
+              Math.min(255, Math.round(pt.rgb[1] * boost)),
+              Math.min(255, Math.round(pt.rgb[2] * boost)),
+            ];
+            rgb = applyStyle(rgb, pt.lum * 0.6 + ndl * 0.4, pt.isBowKnot ? 'star' : 'gift');
+            plot(pr.gx, pr.gy, pr.rz, ch, rgb, glow, 'droppedGift');
+          }
+        }
+
+        // Render impact snow puffs
+        for (let i = 0; i < impactPuffs.length; i++) {
+          const p = impactPuffs[i];
+          const pr = project(p.x, p.y, p.z);
+          if (!pr) continue;
+          const fade = Math.max(0, p.life / p.maxLife);
+          let rgb = [
+            Math.round(p.rgb[0] * (0.5 + 0.5 * fade)),
+            Math.round(p.rgb[1] * (0.5 + 0.5 * fade)),
+            Math.round(p.rgb[2] * (0.5 + 0.5 * fade)),
+          ];
+          rgb = applyStyle(rgb, fade, 'star');
+          plot(pr.gx, pr.gy, pr.rz + 0.08, p.ch, rgb, fade * 0.9, 'snow');
+        }
+      }
+
+      // Render miniature rotating 3D ASCII sculpture inside modal preview
+      function renderGiftPreview(tSec) {
+        const w = giftPreviewCanvas.width;
+        const h = giftPreviewCanvas.height;
+        giftPreviewCtx.fillStyle = '#070b14';
+        giftPreviewCtx.fillRect(0, 0, w, h);
+
+        if (!currentSculpture || currentSculpture.points.length === 0) {
+          giftPreviewCtx.fillStyle = '#64748b';
+          giftPreviewCtx.font = '12px ui-monospace, Menlo, monospace';
+          giftPreviewCtx.textAlign = 'center';
+          giftPreviewCtx.textBaseline = 'middle';
+          giftPreviewCtx.fillText('No foreground object detected', w * 0.5, h * 0.5 - 8);
+          giftPreviewCtx.fillText('Try adjusting Cutout Sens.', w * 0.5, h * 0.5 + 12);
+          document.getElementById('previewVoxelStats').textContent = '0 pts';
+          return;
+        }
+
+        document.getElementById('previewVoxelStats').textContent = currentSculpture.points.length + ' pts';
+        previewAngle = tSec * 0.95;
+        const q = Q.norm(Q.mul(Q.fromAxisAngle(1, 0, 0, 0.16), Q.fromAxisAngle(0, 1, 0, previewAngle)));
+        const m = Q.toMatrix(q);
+        const fs = 10;
+        giftPreviewCtx.font = `700 ${fs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        giftPreviewCtx.textBaseline = 'top';
+        giftPreviewCtx.textAlign = 'left';
+        const cw = Math.max(4, giftPreviewCtx.measureText('M').width * 1.02);
+        const chH = fs * 1.1;
+        const pc = Math.floor(w / cw);
+        const pr = Math.floor(h / chH);
+        const pzBuf = new Float32Array(pc * pr).fill(-999);
+        const pChars = new Array(pc * pr);
+        const pCols = new Array(pc * pr);
+
+        const scale = Math.min(w, h) * 0.58 / Math.max(0.45, giftDropConfig.size);
+        const cs = CHARSETS[state.charset];
+        const lx = -0.45, ly = 0.7, lz = 0.55;
+
+        for (let i = 0; i < currentSculpture.points.length; i++) {
+          const pt = currentSculpture.points[i];
+          const rx = m[0] * pt.lx + m[1] * pt.ly + m[2] * pt.lz;
+          const ry = m[3] * pt.lx + m[4] * pt.ly + m[5] * pt.lz;
+          const rz = m[6] * pt.lx + m[7] * pt.ly + m[8] * pt.lz;
+          const p = 3.2 / (3.2 - rz);
+          const gx = Math.round((w * 0.5 + rx * p * scale) / cw);
+          const gy = Math.round((h * 0.54 - ry * p * scale) / chH);
+          if (gx < 0 || gx >= pc || gy < 0 || gy >= pr) continue;
+          const idx = gy * pc + gx;
+          if (rz <= pzBuf[idx]) continue;
+          pzBuf[idx] = rz;
+
+          const rnx = m[0] * pt.nx + m[1] * pt.ny + m[2] * pt.nz;
+          const rny = m[3] * pt.nx + m[4] * pt.ny + m[5] * pt.nz;
+          const rnz = m[6] * pt.nx + m[7] * pt.ny + m[8] * pt.nz;
+          const ndl = Math.max(0.18, rnx * lx + rny * ly + rnz * lz);
+
+          let ch = '@';
+          if (pt.isBowKnot) ch = cs.bauble[0];
+          else if (pt.isBow) ch = '@';
+          else {
+            const ramp = cs.gift;
+            ch = ramp[Math.floor(Math.min(0.99, pt.lum * 0.55 + ndl * 0.45) * (ramp.length - 1))];
+          }
+          const boost = 0.62 + ndl * 0.58;
+          const rr = Math.min(255, Math.round(pt.rgb[0] * boost));
+          const gg = Math.min(255, Math.round(pt.rgb[1] * boost));
+          const bb = Math.min(255, Math.round(pt.rgb[2] * boost));
+          pChars[idx] = ch;
+          pCols[idx] = `rgb(${rr},${gg},${bb})`;
+        }
+
+        for (let r = 0; r < pr; r++) {
+          const yPx = r * chH;
+          for (let c = 0; c < pc; c++) {
+            const idx = r * pc + c;
+            if (!pChars[idx]) continue;
+            giftPreviewCtx.fillStyle = pCols[idx];
+            giftPreviewCtx.fillText(pChars[idx], c * cw, yPx);
+          }
+        }
+      }
+
+      function rebuildCurrentSculpture() {
+        const src = camReady ? camVideo : uploadedSource;
+        if (!src) return;
+        const imgData = sampleSourceGrid(src, 22, 22, camReady && src === camVideo);
+        if (!imgData) return;
+        currentSculpture = extractSculptureFromImageData(imgData, 22, 22, {
+          removeBg: giftDropConfig.removeBg,
+          threshold: giftDropConfig.threshold,
+          depth: giftDropConfig.depth,
+          size: giftDropConfig.size,
+          addBow: giftDropConfig.addBow,
+          refData: src === camVideo ? refBgFrame : null,
+        });
+      }
+
+      function updateCameraPreview(tSec) {
+        // Resize preview canvases cleanly
+        const cw = camOverlay.clientWidth || 320;
+        const ch = camOverlay.clientHeight || 240;
+        if (camOverlay.width !== cw || camOverlay.height !== ch) {
+          camOverlay.width = cw;
+          camOverlay.height = ch;
+        }
+        const pw = giftPreviewCanvas.clientWidth || 320;
+        const ph = giftPreviewCanvas.clientHeight || 240;
+        if (giftPreviewCanvas.width !== pw || giftPreviewCanvas.height !== ph) {
+          giftPreviewCanvas.width = pw;
+          giftPreviewCanvas.height = ph;
+        }
+
+        const src = camReady ? camVideo : uploadedSource;
+        camOverlayCtx.clearRect(0, 0, cw, ch);
+
+        if (src) {
+          camPlaceholder.classList.add('hidden');
+          const sw = src.videoWidth || src.width;
+          const sh = src.videoHeight || src.height;
+          if (sw && sh) {
+            if (src === camVideo) {
+              // Cover mirrored webcam feed
+              const scale = Math.max(cw / sw, ch / sh);
+              const dw = sw * scale, dh = sh * scale;
+              camOverlayCtx.save();
+              camOverlayCtx.translate(cw, 0);
+              camOverlayCtx.scale(-1, 1);
+              camOverlayCtx.drawImage(src, (cw - dw) * 0.5, (ch - dh) * 0.5, dw, dh);
+              camOverlayCtx.restore();
+            } else {
+              // Checkerboard backdrop for transparent images / samples
+              for (let y = 0; y < ch; y += 16) {
+                for (let x = 0; x < cw; x += 16) {
+                  camOverlayCtx.fillStyle = ((x / 16 + y / 16) % 2 === 0) ? '#1e293b' : '#0f172a';
+                  camOverlayCtx.fillRect(x, y, 16, 16);
+                }
+              }
+              const scale = Math.min((cw * 0.86) / sw, (ch * 0.86) / sh);
+              const dw = sw * scale, dh = sh * scale;
+              camOverlayCtx.drawImage(src, (cw - dw) * 0.5, (ch - dh) * 0.5, dw, dh);
+            }
+
+            // Target crop guide frame
+            const cropSide = Math.min(cw, ch) * (src === camVideo ? 0.68 : 0.86);
+            const rx = (cw - cropSide) * 0.5;
+            const ry = (ch - cropSide) * 0.5;
+            camOverlayCtx.save();
+            camOverlayCtx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+            camOverlayCtx.lineWidth = 2;
+            camOverlayCtx.setLineDash([7, 5]);
+            camOverlayCtx.strokeRect(rx, ry, cropSide, cropSide);
+            camOverlayCtx.restore();
+          }
+
+          // Throttle live webcam sculpture extraction to ~10 Hz
+          if (camReady && tSec - lastMaskExtractTs > 0.1) {
+            lastMaskExtractTs = tSec;
+            rebuildCurrentSculpture();
+          }
+        } else {
+          camPlaceholder.classList.remove('hidden');
+        }
+
+        renderGiftPreview(tSec);
+      }
+
+      async function startCamera() {
+        camNotice.classList.add('hidden');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          camNoticeText.textContent = 'Camera API unavailable in this browser/view. Use Upload Photo or Sample Gifts below, or open the standalone HTML file in Chrome/Safari.';
+          camNotice.classList.remove('hidden');
+          return;
+        }
+        try {
+          stopCamera();
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false,
+          });
+          camVideo.srcObject = mediaStream;
+          await camVideo.play();
+          camReady = true;
+          uploadedSource = null;
+          camPlaceholder.classList.add('hidden');
+          document.getElementById('btnStartCam').textContent = 'Restart Cam';
+          rebuildCurrentSculpture();
+        } catch (err) {
+          camReady = false;
+          const msg = err && err.name === 'NotAllowedError'
+            ? 'Camera permission blocked (common inside embedded iframes). Use Upload Photo or Samples below — or open the local HTML file directly in Chrome/Safari!'
+            : 'Could not access webcam (' + (err && err.message ? err.message : 'unavailable') + '). Use Upload Photo or Sample Gifts below.';
+          camNoticeText.textContent = msg;
+          camNotice.classList.remove('hidden');
+          if (!uploadedSource) {
+            loadSample('heart');
+          }
+        }
+      }
+
+      function stopCamera() {
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((tr) => tr.stop());
+          mediaStream = null;
+        }
+        camReady = false;
+        camVideo.srcObject = null;
+      }
+
+      function loadSample(kind) {
+        stopCamera();
+        lastSampleChoice = kind;
+        uploadedSource = makeSampleCanvas(kind);
+        refBgFrame = null;
+        document.getElementById('btnClearBg').classList.add('hidden');
+        document.getElementById('bgStatus').textContent = 'Sample cutout';
+        rebuildCurrentSculpture();
+      }
+
+      function openDropModal() {
+        dropModal.classList.remove('hidden');
+        if (!currentSculpture) {
+          loadSample('mug');
+        }
+        // Try starting laptop camera seamlessly (falls back cleanly if blocked)
+        startCamera();
+      }
+
+      function closeDropModal() {
+        if (countdownTimer) {
+          clearInterval(countdownTimer);
+          countdownTimer = null;
+          document.getElementById('countdownOverlay').classList.add('hidden');
+        }
+        stopCamera();
+        dropModal.classList.add('hidden');
+      }
+
+      function captureAndDropNow() {
+        rebuildCurrentSculpture();
+        if (!currentSculpture || currentSculpture.points.length === 0) {
+          showToast('No object detected — hold item inside the box or pick a sample!');
+          return;
+        }
+        spawnDroppedGift(currentSculpture);
+        closeDropModal();
+      }
+
+      // Wire modal & gift drop buttons
+      document.getElementById('btnOpenDrop').addEventListener('click', openDropModal);
+      document.getElementById('btnPanelDrop').addEventListener('click', openDropModal);
+      document.getElementById('btnCloseDrop').addEventListener('click', closeDropModal);
+      dropModal.addEventListener('click', (e) => {
+        if (e.target === dropModal) closeDropModal();
+      });
+
+      document.getElementById('btnStartCam').addEventListener('click', startCamera);
+      document.getElementById('btnRetryCam').addEventListener('click', startCamera);
+
+      document.getElementById('btnSnapBg').addEventListener('click', () => {
+        if (!camReady) {
+          showToast('Start the camera first to snap empty background.');
+          return;
+        }
+        const imgData = sampleSourceGrid(camVideo, 22, 22, true);
+        if (imgData) {
+          refBgFrame = { data: new Uint8ClampedArray(imgData.data), w: 22, h: 22 };
+          document.getElementById('btnClearBg').classList.remove('hidden');
+          document.getElementById('bgStatus').textContent = 'Custom BG locked';
+          showToast('Empty background captured!');
+          rebuildCurrentSculpture();
+        }
+      });
+
+      document.getElementById('btnClearBg').addEventListener('click', () => {
+        refBgFrame = null;
+        document.getElementById('btnClearBg').classList.add('hidden');
+        document.getElementById('bgStatus').textContent = 'Auto BG mode';
+        rebuildCurrentSculpture();
+      });
+
+      document.getElementById('inputUploadImg').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            stopCamera();
+            uploadedSource = img;
+            refBgFrame = null;
+            camNotice.classList.add('hidden');
+            document.getElementById('bgStatus').textContent = 'Uploaded image';
+            rebuildCurrentSculpture();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      // Drag-and-drop image directly onto modal card
+      const dropCard = document.getElementById('dropModalCard');
+      dropCard.addEventListener('dragover', (e) => e.preventDefault());
+      dropCard.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            stopCamera();
+            uploadedSource = img;
+            refBgFrame = null;
+            document.getElementById('bgStatus').textContent = 'Dropped image';
+            rebuildCurrentSculpture();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.querySelectorAll('.sample-btn').forEach((btn) => {
+        btn.addEventListener('click', () => loadSample(btn.dataset.sample));
+      });
+
+      document.getElementById('chkRemoveBg').addEventListener('change', (e) => {
+        giftDropConfig.removeBg = e.target.checked;
+        rebuildCurrentSculpture();
+      });
+      document.getElementById('chkGiftBow').addEventListener('change', (e) => {
+        giftDropConfig.addBow = e.target.checked;
+        rebuildCurrentSculpture();
+      });
+      document.getElementById('sliderBgThresh').addEventListener('input', (e) => {
+        giftDropConfig.threshold = parseInt(e.target.value, 10);
+        document.getElementById('valBgThresh').textContent = giftDropConfig.threshold;
+        rebuildCurrentSculpture();
+      });
+      document.getElementById('sliderGiftDepth').addEventListener('input', (e) => {
+        giftDropConfig.depth = parseFloat(e.target.value);
+        document.getElementById('valGiftDepth').textContent = giftDropConfig.depth.toFixed(2);
+        rebuildCurrentSculpture();
+      });
+      document.querySelectorAll('.gsize-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          giftDropConfig.size = parseFloat(btn.dataset.size);
+          document.querySelectorAll('.gsize-btn').forEach((b) => b.classList.toggle('chip-active', b === btn));
+          rebuildCurrentSculpture();
+        });
+      });
+
+      document.getElementById('btnCaptureDrop').addEventListener('click', captureAndDropNow);
+
+      document.getElementById('btnTimerDrop').addEventListener('click', () => {
+        if (countdownTimer) return;
+        const overlay = document.getElementById('countdownOverlay');
+        const numEl = document.getElementById('countdownNum');
+        let n = 3;
+        numEl.textContent = String(n);
+        overlay.classList.remove('hidden');
+        countdownTimer = setInterval(() => {
+          n--;
+          if (n <= 0) {
+            clearInterval(countdownTimer);
+            countdownTimer = null;
+            overlay.classList.add('hidden');
+            captureAndDropNow();
+          } else {
+            numEl.textContent = String(n);
+          }
+        }, 1000);
+      });
+
+      document.getElementById('btnQuickSample').addEventListener('click', () => {
+        const kinds = ['heart', 'mug', 'duck', 'box'];
+        const pick = kinds[Math.floor(Math.random() * kinds.length)];
+        const sc = makeSampleCanvas(pick);
+        const imgData = sampleSourceGrid(sc, 22, 22, false);
+        const sculpture = extractSculptureFromImageData(imgData, 22, 22, {
+          removeBg: true,
+          threshold: 42,
+          depth: giftDropConfig.depth,
+          size: giftDropConfig.size,
+          addBow: giftDropConfig.addBow,
+          ignoreRef: true,
+        });
+        spawnDroppedGift(sculpture);
+      });
+
+      document.getElementById('btnClearDropped').addEventListener('click', () => {
+        droppedGifts.length = 0;
+        impactPuffs.length = 0;
+        updateDroppedBadges();
+        showToast('Cleared dropped gifts');
+      });
+
+      // ============================================================
+      // HOLIDAY SOUNDTRACK & REAL-TIME BEAT SYNC (Web Audio API)
+      // ============================================================
+      const musicState = {
+        active: false,
+        react: true,
+        sourceType: 'none', // 'file' | 'mic' | 'none'
+        bass: 0,
+        mid: 0,
+        high: 0,
+        loop: true,
+      };
+
+      const audioEl = new Audio();
+      audioEl.loop = true;
+      audioEl.volume = 0.75;
+      audioEl.crossOrigin = 'anonymous';
+
+      let audioCtx = null;
+      let analyser = null;
+      let freqData = null;
+      let fileNode = null;
+      let micStream = null;
+      let micNode = null;
+      let currentAudioUrl = null;
+      let eqChars = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+
+      function formatSec(sec) {
+        if (!isFinite(sec) || sec < 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+      }
+
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.76;
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function updateMusicChrome() {
+        const dot = document.getElementById('headerMusicDot');
+        const lbl = document.getElementById('headerMusicLabel');
+        const st = document.getElementById('musicStatus');
+        const btnMic = document.getElementById('btnMicSync');
+        const btnPlay = document.getElementById('btnAudioPlay');
+        if (musicState.sourceType === 'mic' && musicState.active) {
+          dot.style.background = '#22c55e';
+          lbl.textContent = 'Mic On';
+          st.textContent = 'Mic Sync';
+          btnMic.classList.add('chip-active');
+        } else if (musicState.sourceType === 'file' && !audioEl.paused) {
+          dot.style.background = '#f59e0b';
+          lbl.textContent = 'Playing';
+          st.textContent = 'Playing';
+          btnMic.classList.remove('chip-active');
+          if (btnPlay) btnPlay.textContent = 'Pause';
+        } else if (musicState.sourceType === 'file') {
+          dot.style.background = 'var(--muted-foreground)';
+          lbl.textContent = 'Paused';
+          st.textContent = 'Paused';
+          btnMic.classList.remove('chip-active');
+          if (btnPlay) btnPlay.textContent = 'Play';
+        } else {
+          dot.style.background = 'var(--muted-foreground)';
+          lbl.textContent = 'Music';
+          st.textContent = 'Idle';
+          btnMic.classList.remove('chip-active');
+        }
+      }
+
+      function stopMicSync() {
+        if (micNode) {
+          try { micNode.disconnect(); } catch {}
+          micNode = null;
+        }
+        if (micStream) {
+          micStream.getTracks().forEach((tr) => tr.stop());
+          micStream = null;
+        }
+        if (musicState.sourceType === 'mic') {
+          musicState.sourceType = 'none';
+          musicState.active = false;
+        }
+        updateMusicChrome();
+      }
+
+      async function toggleMicSync() {
+        const notice = document.getElementById('micNotice');
+        notice.classList.add('hidden');
+        if (musicState.sourceType === 'mic') {
+          stopMicSync();
+          showToast('Mic Sync stopped');
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          notice.textContent = 'Microphone API unavailable here. Try loading an MP3/M4A file or open index.html in Chrome/Safari.';
+          notice.classList.remove('hidden');
+          return;
+        }
+        try {
+          audioEl.pause();
+          const ctxA = ensureAudioCtx();
+          if (!ctxA) throw new Error('Web Audio unavailable');
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          micNode = ctxA.createMediaStreamSource(micStream);
+          micNode.connect(analyser);
+          // Do NOT connect micNode to destination (avoid feedback!)
+          musicState.sourceType = 'mic';
+          musicState.active = true;
+          updateMusicChrome();
+          showToast('Listening to speakers — play "Last Christmas"!');
+        } catch (err) {
+          notice.textContent = err && err.name === 'NotAllowedError'
+            ? 'Mic blocked in this viewer. Load an audio file above, or open the standalone index.html in Chrome/Safari.'
+            : 'Could not start Mic Sync (' + (err && err.message ? err.message : 'unavailable') + ').';
+          notice.classList.remove('hidden');
+          stopMicSync();
+        }
+      }
+
+      function loadLocalAudioFile(file) {
+        if (!file) return;
+        stopMicSync();
+        const notice = document.getElementById('micNotice');
+        notice.classList.add('hidden');
+
+        if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+        currentAudioUrl = URL.createObjectURL(file);
+        audioEl.src = currentAudioUrl;
+        audioEl.loop = musicState.loop;
+
+        const ctxA = ensureAudioCtx();
+        if (ctxA && !fileNode) {
+          fileNode = ctxA.createMediaElementSource(audioEl);
+          fileNode.connect(analyser);
+          analyser.connect(ctxA.destination);
+        } else if (ctxA && fileNode) {
+          try { fileNode.connect(analyser); } catch {}
+          try { analyser.connect(ctxA.destination); } catch {}
+        }
+
+        musicState.sourceType = 'file';
+        document.getElementById('audioPlayerBox').classList.remove('hidden');
+        document.getElementById('audioTrackName').textContent = file.name.replace(/\.[^.]+$/, '');
+        audioEl.play().then(() => {
+          musicState.active = true;
+          updateMusicChrome();
+          showToast('Playing ' + file.name);
+        }).catch(() => {
+          musicState.active = false;
+          updateMusicChrome();
+        });
+      }
+
+      function updateAudioAnalysis(dt) {
+        const eqEl = document.getElementById('asciiEq');
+        if (!analyser || !freqData || !musicState.active) {
+          musicState.bass *= Math.pow(0.05, dt);
+          musicState.mid *= Math.pow(0.05, dt);
+          musicState.high *= Math.pow(0.05, dt);
+          if (eqEl) eqEl.textContent = '▁▁▁▁▁▁▁▁▁▁▁▁';
+          return;
+        }
+        analyser.getByteFrequencyData(freqData);
+        let bSum = 0, mSum = 0, hSum = 0;
+        for (let i = 0; i < 8; i++) bSum += freqData[i];
+        for (let i = 8; i < 32; i++) mSum += freqData[i];
+        for (let i = 32; i < 72; i++) hSum += freqData[i];
+        const bNorm = Math.min(1, bSum / (8 * 210));
+        const mNorm = Math.min(1, mSum / (24 * 175));
+        const hNorm = Math.min(1, hSum / (40 * 140));
+        musicState.bass += (bNorm - musicState.bass) * Math.min(1, dt * (bNorm > musicState.bass ? 18 : 7));
+        musicState.mid += (mNorm - musicState.mid) * Math.min(1, dt * (mNorm > musicState.mid ? 16 : 6));
+        musicState.high += (hNorm - musicState.high) * Math.min(1, dt * (hNorm > musicState.high ? 18 : 7));
+
+        if (eqEl) {
+          let bars = '';
+          for (let k = 0; k < 12; k++) {
+            const v = freqData[k * 4 + 1] / 255;
+            bars += eqChars[Math.min(7, Math.floor(v * 8))];
+          }
+          eqEl.textContent = bars;
+        }
+
+        if (musicState.sourceType === 'file' && isFinite(audioEl.duration) && audioEl.duration > 0) {
+          const seekEl = document.getElementById('audioSeek');
+          if (document.activeElement !== seekEl) {
+            seekEl.value = String((audioEl.currentTime / audioEl.duration) * 100);
+          }
+          document.getElementById('audioTime').textContent = `${formatSec(audioEl.currentTime)} / ${formatSec(audioEl.duration)}`;
+        }
+      }
+
+      document.getElementById('inputAudioFile').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) loadLocalAudioFile(f);
+        e.target.value = '';
+      });
+
+      const musicSection = document.getElementById('musicSection');
+      musicSection.addEventListener('dragover', (e) => e.preventDefault());
+      musicSection.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f && f.type.startsWith('audio/')) loadLocalAudioFile(f);
+      });
+
+      document.getElementById('btnAudioPlay').addEventListener('click', () => {
+        if (!audioEl.src) return;
+        ensureAudioCtx();
+        if (audioEl.paused) {
+          audioEl.play().then(() => {
+            musicState.active = true;
+            updateMusicChrome();
+          }).catch(() => {});
+        } else {
+          audioEl.pause();
+          musicState.active = false;
+          updateMusicChrome();
+        }
+      });
+
+      document.getElementById('btnAudioLoop').addEventListener('click', (e) => {
+        musicState.loop = !musicState.loop;
+        audioEl.loop = musicState.loop;
+        e.currentTarget.classList.toggle('chip-active', musicState.loop);
+      });
+
+      document.getElementById('audioSeek').addEventListener('input', (e) => {
+        if (isFinite(audioEl.duration) && audioEl.duration > 0) {
+          audioEl.currentTime = (parseFloat(e.target.value) / 100) * audioEl.duration;
+        }
+      });
+
+      document.getElementById('audioVol').addEventListener('input', (e) => {
+        audioEl.volume = parseFloat(e.target.value);
+      });
+
+      audioEl.addEventListener('ended', () => {
+        if (!audioEl.loop) {
+          musicState.active = false;
+          updateMusicChrome();
+        }
+      });
+
+      document.getElementById('btnMicSync').addEventListener('click', toggleMicSync);
+
+      document.getElementById('chkBeatReact').addEventListener('change', (e) => {
+        musicState.react = e.target.checked;
+      });
+
+      document.getElementById('btnHeaderMusic').addEventListener('click', () => {
+        const panel = document.getElementById('controlPanel');
+        if (panel.classList.contains('hidden')) {
+          panel.classList.remove('hidden');
+          panel.classList.add('flex');
+        }
+        musicSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+
+      // ============================================================
+      // YOUTUBE AUTO-PLAY MINI-PLAYER (Standalone Local Mode)
+      // ============================================================
+      const YT_VIDEO_ID = 'E8gmARGvPlI';
+      const ytIframe = document.getElementById('ytIframe');
+      const ytFrameBox = document.getElementById('ytFrameBox');
+      const ytOriginHint = document.getElementById('ytOriginHint');
+      const btnYtSound = document.getElementById('btnYtSound');
+      const btnYtStop = document.getElementById('btnYtStop');
+      const btnYtToggleVis = document.getElementById('btnYtToggleVis');
+      let ytPlaying = false;
+      let ytMuted = true;
+
+      function ytEmbedUrl(mute) {
+        return 'https://www.youtube.com/embed/' + YT_VIDEO_ID +
+          '?autoplay=1&loop=1&playlist=' + YT_VIDEO_ID +
+          '&rel=0&playsinline=1&enablejsapi=1&mute=' + (mute ? '1' : '0');
+      }
+
+      function startYt(mute) {
+        ytMuted = mute;
+        ytPlaying = true;
+        ytIframe.src = ytEmbedUrl(mute);
+        btnYtSound.textContent = mute ? 'Unmute / Sound' : 'Restart w/ Sound';
+        const st = document.getElementById('musicStatus');
+        if (st && musicState.sourceType === 'none') st.textContent = mute ? 'YT (muted)' : 'YT Playing';
+        const lbl = document.getElementById('headerMusicLabel');
+        const dot = document.getElementById('headerMusicDot');
+        if (lbl && musicState.sourceType === 'none') lbl.textContent = mute ? 'YT Muted' : 'YT On';
+        if (dot && musicState.sourceType === 'none') dot.style.background = mute ? '#f59e0b' : '#22c55e';
+      }
+
+      function stopYt() {
+        ytPlaying = false;
+        ytIframe.src = 'about:blank';
+        btnYtSound.textContent = 'Play w/ Sound';
+        if (musicState.sourceType === 'none') updateMusicChrome();
+      }
+
+      btnYtSound.addEventListener('click', () => {
+        if (ytPlaying && ytMuted && ytIframe.contentWindow) {
+          // Reload unmuted inside direct user gesture for 100% reliable audio start
+          startYt(false);
+        } else {
+          startYt(false);
+        }
+        showToast('Playing Wham! - Last Christmas');
+      });
+
+      btnYtStop.addEventListener('click', () => {
+        stopYt();
+        showToast('Stopped YouTube player');
+      });
+
+      btnYtToggleVis.addEventListener('click', () => {
+        const hidden = ytFrameBox.classList.toggle('hidden');
+        btnYtToggleVis.textContent = hidden ? 'Show' : 'Hide';
+      });
+
+      if (window.location.protocol === 'file:') {
+        ytOriginHint.classList.remove('hidden');
+      }
+      // Auto-start YouTube muted on load (browsers allow muted autoplay without a prior gesture; click "Unmute / Sound" for audio!)
+      startYt(true);
+
+      // ============================================================
+      // URL STATE SHARING (Share Custom Tree & Greeting via Link)
+      // ============================================================
+      state.greetingText = 'MERRY CHRISTMAS';
+
+      function encodeShareState() {
+        const params = new URLSearchParams();
+        params.set('seed', String(state.seed));
+        params.set('lm', state.lightMode);
+        params.set('st', state.colorStyle);
+        params.set('cs', state.charset);
+        params.set('z', state.zoom.toFixed(2));
+        params.set('sp', state.autoSpin ? '1' : '0');
+        params.set('ss', state.spinSpeed.toFixed(2));
+        params.set('gl', state.glowIntensity.toFixed(2));
+        params.set('sn', String(state.snowCount));
+        params.set('gr', state.showGreeting ? '1' : '0');
+        if (state.greetingText && state.greetingText.trim() && state.greetingText.trim().toUpperCase() !== 'MERRY CHRISTMAS') {
+          params.set('msg', state.greetingText.trim().slice(0, 38));
+        }
+        const decorKeys = DECOR_META.map((d) => d.key);
+        let mask = 0;
+        decorKeys.forEach((k, i) => {
+          if (state.decor[k]) mask |= (1 << i);
+        });
+        params.set('dk', mask.toString(36));
+        params.set('q', state.quat.map((v) => v.toFixed(3)).join(','));
+        return params.toString();
+      }
+
+      function applySharedStateFromUrl() {
+        const hash = (window.location.hash || '').replace(/^#/, '');
+        if (!hash) return;
+        const params = new URLSearchParams(hash);
+        if (!params.has('seed') && !params.has('msg') && !params.has('lm')) return;
+        try {
+          if (params.has('seed')) state.seed = parseInt(params.get('seed'), 10) || state.seed;
+          if (params.has('lm') && LIGHT_NAMES[params.get('lm')]) state.lightMode = params.get('lm');
+          if (params.has('st') && STYLES[params.get('st')]) state.colorStyle = params.get('st');
+          if (params.has('cs') && CHARSETS[params.get('cs')]) state.charset = params.get('cs');
+          if (params.has('z')) state.zoom = Math.max(0.55, Math.min(2.2, parseFloat(params.get('z')) || 1.05));
+          if (params.has('sp')) state.autoSpin = params.get('sp') === '1';
+          if (params.has('ss')) state.spinSpeed = Math.max(-1.5, Math.min(1.5, parseFloat(params.get('ss')) || 0.35));
+          if (params.has('gl')) state.glowIntensity = Math.max(0, Math.min(1.6, parseFloat(params.get('gl')) || 0.85));
+          if (params.has('sn')) state.snowCount = Math.max(0, Math.min(320, parseInt(params.get('sn'), 10) || 160));
+          if (params.has('gr')) state.showGreeting = params.get('gr') === '1';
+          if (params.has('msg')) state.greetingText = params.get('msg').slice(0, 38).toUpperCase();
+          if (params.has('dk')) {
+            const mask = parseInt(params.get('dk'), 36);
+            if (!Number.isNaN(mask)) {
+              DECOR_META.forEach((d, i) => {
+                state.decor[d.key] = Boolean(mask & (1 << i));
+              });
+            }
+          }
+          if (params.has('q')) {
+            const vals = params.get('q').split(',').map(Number);
+            if (vals.length === 4 && vals.every((n) => Number.isFinite(n))) {
+              state.quat = Q.norm(vals);
+            }
+          }
+        } catch {}
+      }
+
+      function syncControlsFromState() {
+        document.getElementById('lightLabel').textContent = LIGHT_NAMES[state.lightMode] || state.lightMode;
+        document.querySelectorAll('.light-btn').forEach((b) => b.classList.toggle('chip-active', b.dataset.light === state.lightMode));
+        document.querySelectorAll('.style-btn').forEach((b) => b.classList.toggle('chip-active', b.dataset.style === state.colorStyle));
+        document.querySelectorAll('.charset-btn').forEach((b) => b.classList.toggle('chip-active', b.dataset.charset === state.charset));
+        document.getElementById('btnSpin').classList.toggle('chip-active', state.autoSpin);
+        document.getElementById('btnGreet').classList.toggle('chip-active', state.showGreeting);
+        document.getElementById('sliderZoom').value = state.zoom.toFixed(2);
+        document.getElementById('sliderSpeed').value = state.spinSpeed.toFixed(2);
+        document.getElementById('valSpeed').textContent = state.spinSpeed.toFixed(2);
+        document.getElementById('sliderGlow').value = state.glowIntensity.toFixed(2);
+        document.getElementById('valGlow').textContent = state.glowIntensity.toFixed(2);
+        document.getElementById('sliderSnow').value = String(state.snowCount);
+        document.getElementById('valSnow').textContent = String(state.snowCount);
+        const inpGreet = document.getElementById('inputGreeting');
+        if (inpGreet) inpGreet.value = state.greetingText;
+      }
+
+      document.getElementById('inputGreeting').addEventListener('input', (e) => {
+        state.greetingText = e.target.value.slice(0, 38).toUpperCase();
+      });
+
+      document.getElementById('btnShareLink').addEventListener('click', async () => {
+        const hashStr = encodeShareState();
+        const url = window.location.href.split('#')[0] + '#' + hashStr;
+        try {
+          window.history.replaceState(null, '', '#' + hashStr);
+        } catch {}
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Shareable link copied!');
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Shareable link copied!');
+        }
+      });
+
+      // Boot
+      applySharedStateFromUrl();
+      buildScene(state.seed);
+      renderDecorCheckboxes();
+      syncControlsFromState();
+      syncViewportChrome();
+      resizeCanvas();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
