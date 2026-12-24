@@ -377,6 +377,7 @@
             </button>
           </div>
           <input id="inputGreeting" type="text" maxlength="38" value="MERRY CHRISTMAS" placeholder="Custom greeting for friends..." class="w-full px-2.5 py-1.5 rounded-lg text-xs font-mono bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" aria-label="Custom greeting text" />
+          <textarea id="inputNote" rows="2" maxlength="180" placeholder="Optional holiday note for your Share link..." class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none" aria-label="Custom holiday note"></textarea>
         </div>
 
         <div class="text-xs text-[var(--muted-foreground)] leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-lg p-2.5 font-mono">
@@ -528,6 +529,42 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Festive Welcome Card Overlay (one-click music unmute + genuine greeting!) -->
+  <div id="welcomeOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-300" style="background: rgba(5, 9, 20, 0.78); backdrop-filter: blur(8px);">
+    <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xl p-6 text-center space-y-4">
+      <div class="font-mono text-xs leading-tight select-none" aria-hidden="true" style="color: #4ade80;">
+        <div style="color: #facc15; text-shadow: 0 0 10px rgba(250,204,21,0.75);">✦</div>
+        <div>/|\</div>
+        <div>/*<span style="color:#f43f5e;">o</span>*\</div>
+        <div>/*<span style="color:#38bdf8;">@</span>**<span style="color:#facc15;">o</span>*\</div>
+        <div>/*******\</div>
+        <div style="color:#b45309;">|||</div>
+      </div>
+
+      <div class="space-y-1.5">
+        <p class="text-[11px] font-mono uppercase tracking-[0.22em] text-[var(--muted-foreground)]">A Holiday Card for You</p>
+        <h2 id="welcomeTitle" class="text-xl font-semibold tracking-tight text-[var(--foreground)]">Merry Christmas!</h2>
+      </div>
+
+      <p id="welcomeNote" class="text-sm leading-relaxed text-[var(--muted-foreground)] max-w-sm mx-auto">
+        Wishing you warm lights, genuine laughter, cozy nights, and a bright year ahead. Drag the tree to explore it in 3D, play with the decorations, and drop a gift under the boughs.
+      </p>
+
+      <div class="flex flex-col gap-2 pt-1">
+        <button id="btnUnwrapPlay" type="button" class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition shadow-lg">
+          Unwrap &amp; Play Last Christmas ▶
+        </button>
+        <button id="btnEnterQuiet" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition">
+          Explore quietly (no music)
+        </button>
+      </div>
+
+      <p class="text-[11px] text-[var(--muted-foreground)] opacity-80">
+        Plays Wham! &ldquo;Last Christmas&rdquo; via YouTube · Free 360° 3D rotation
+      </p>
     </div>
   </div>
 
@@ -3987,13 +4024,13 @@
       if (window.location.protocol === 'file:') {
         ytOriginHint.classList.remove('hidden');
       }
-      // Auto-start YouTube muted on load (browsers allow muted autoplay without a prior gesture; click "Unmute / Sound" for audio!)
-      startYt(true);
 
       // ============================================================
       // URL STATE SHARING (Share Custom Tree & Greeting via Link)
       // ============================================================
+      const DEFAULT_HOLIDAY_NOTE = 'Wishing you warm lights, genuine laughter, cozy nights, and a bright year ahead. Drag the tree to explore it in 3D, play with the decorations, and drop a gift under the boughs.';
       state.greetingText = 'MERRY CHRISTMAS';
+      state.holidayNote = '';
 
       function encodeShareState() {
         const params = new URLSearchParams();
@@ -4010,6 +4047,9 @@
         if (state.greetingText && state.greetingText.trim() && state.greetingText.trim().toUpperCase() !== 'MERRY CHRISTMAS') {
           params.set('msg', state.greetingText.trim().slice(0, 38));
         }
+        if (state.holidayNote && state.holidayNote.trim()) {
+          params.set('note', state.holidayNote.trim().slice(0, 180));
+        }
         const decorKeys = DECOR_META.map((d) => d.key);
         let mask = 0;
         decorKeys.forEach((k, i) => {
@@ -4024,7 +4064,7 @@
         const hash = (window.location.hash || '').replace(/^#/, '');
         if (!hash) return;
         const params = new URLSearchParams(hash);
-        if (!params.has('seed') && !params.has('msg') && !params.has('lm')) return;
+        if (!params.has('seed') && !params.has('msg') && !params.has('note') && !params.has('lm')) return;
         try {
           if (params.has('seed')) state.seed = parseInt(params.get('seed'), 10) || state.seed;
           if (params.has('lm') && LIGHT_NAMES[params.get('lm')]) state.lightMode = params.get('lm');
@@ -4037,6 +4077,7 @@
           if (params.has('sn')) state.snowCount = Math.max(0, Math.min(320, parseInt(params.get('sn'), 10) || 160));
           if (params.has('gr')) state.showGreeting = params.get('gr') === '1';
           if (params.has('msg')) state.greetingText = params.get('msg').slice(0, 38).toUpperCase();
+          if (params.has('note')) state.holidayNote = params.get('note').slice(0, 180);
           if (params.has('dk')) {
             const mask = parseInt(params.get('dk'), 36);
             if (!Number.isNaN(mask)) {
@@ -4070,10 +4111,45 @@
         document.getElementById('valSnow').textContent = String(state.snowCount);
         const inpGreet = document.getElementById('inputGreeting');
         if (inpGreet) inpGreet.value = state.greetingText;
+        const inpNote = document.getElementById('inputNote');
+        if (inpNote) inpNote.value = state.holidayNote;
+        // Reflect personalized greeting & note on Welcome Card
+        const wTitle = document.getElementById('welcomeTitle');
+        if (wTitle) {
+          const pretty = (state.greetingText || 'MERRY CHRISTMAS')
+            .toLowerCase()
+            .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+          wTitle.textContent = pretty.endsWith('!') ? pretty : pretty + '!';
+        }
+        const wNote = document.getElementById('welcomeNote');
+        if (wNote) wNote.textContent = state.holidayNote.trim() || DEFAULT_HOLIDAY_NOTE;
       }
+
+      function dismissWelcome(playAudio) {
+        const ov = document.getElementById('welcomeOverlay');
+        if (!ov) return;
+        ov.style.opacity = '0';
+        ov.style.pointerEvents = 'none';
+        setTimeout(() => ov.classList.add('hidden'), 320);
+        // Celebrate with a festive sparkle burst around the tree star!
+        spawnImpactBurst(0, 1.5, 0, [255, 224, 96]);
+        spawnImpactBurst(0.6, -1.55, 0.7, [244, 63, 94]);
+        spawnImpactBurst(-0.6, -1.55, 0.7, [56, 189, 248]);
+        if (playAudio) {
+          startYt(false);
+          showToast('Playing Wham! — Last Christmas!');
+        }
+      }
+
+      document.getElementById('btnUnwrapPlay').addEventListener('click', () => dismissWelcome(true));
+      document.getElementById('btnEnterQuiet').addEventListener('click', () => dismissWelcome(false));
 
       document.getElementById('inputGreeting').addEventListener('input', (e) => {
         state.greetingText = e.target.value.slice(0, 38).toUpperCase();
+      });
+
+      document.getElementById('inputNote').addEventListener('input', (e) => {
+        state.holidayNote = e.target.value.slice(0, 180);
       });
 
       document.getElementById('btnShareLink').addEventListener('click', async () => {
