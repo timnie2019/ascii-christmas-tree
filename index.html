@@ -299,10 +299,11 @@
           </div>
 
           <!-- Official Streaming Quick-Launch Links -->
-          <div class="grid grid-cols-3 gap-1">
-            <a href="https://open.spotify.com/search/Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-1.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium text-center transition truncate">Spotify</a>
-            <a href="https://www.youtube.com/watch?v=E8gmARGvPlI" target="_blank" rel="noopener noreferrer" class="px-1.5 py-1.5 rounded-md border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-[11px] font-semibold text-center transition truncate" title="Open Wham! - Last Christmas on YouTube">YouTube ▶</a>
-            <a href="https://music.apple.com/us/search?term=Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-1.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium text-center transition truncate">Apple</a>
+          <div class="grid grid-cols-2 gap-1">
+            <a href="https://www.youtube.com/watch?v=E8gmARGvPlI" target="_blank" rel="noopener noreferrer" class="px-2 py-1.5 rounded-md border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-[11px] font-semibold text-center transition truncate" title="Open Wham! - Last Christmas on YouTube">YouTube ▶</a>
+            <a href="https://y.qq.com/n/ryqq/search?w=Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-2 py-1.5 rounded-md border border-[var(--border)] text-[11px] font-semibold text-center transition truncate hover:opacity-90" style="background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); color: #86efac;" title="在 QQ音乐 搜索 Wham! - Last Christmas">QQ音乐 ♪</a>
+            <a href="https://open.spotify.com/search/Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium text-center transition truncate">Spotify</a>
+            <a href="https://music.apple.com/us/search?term=Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[11px] font-medium text-center transition truncate">Apple Music</a>
           </div>
           <!-- Embedded Auto-Play YouTube Mini-Player (Wham! - Last Christmas) -->
           <div id="ytPlayerWrap" class="space-y-1.5">
@@ -555,15 +556,18 @@
 
       <div class="flex flex-col gap-2 pt-1">
         <button id="btnUnwrapPlay" type="button" class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition shadow-lg">
-          Unwrap &amp; Play Last Christmas ▶
+          Unwrap &amp; Play on YouTube ▶
         </button>
+        <a id="btnUnwrapQq" href="https://y.qq.com/n/ryqq/search?w=Last%20Christmas%20Wham" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold border transition hover:opacity-90" style="background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.5); color: #86efac;">
+          Unwrap &amp; Open QQ音乐 (China) ♪
+        </a>
         <button id="btnEnterQuiet" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition">
           Explore quietly (no music)
         </button>
       </div>
 
       <p class="text-[11px] text-[var(--muted-foreground)] opacity-80">
-        Plays Wham! &ldquo;Last Christmas&rdquo; via YouTube · Free 360° 3D rotation
+        Wham! &ldquo;Last Christmas&rdquo; via YouTube or QQ音乐 · Free 360° 3D rotation
       </p>
     </div>
   </div>
@@ -4142,6 +4146,10 @@
       }
 
       document.getElementById('btnUnwrapPlay').addEventListener('click', () => dismissWelcome(true));
+      document.getElementById('btnUnwrapQq').addEventListener('click', () => {
+        dismissWelcome(false);
+        showToast('Opening Wham! — Last Christmas on QQ音乐');
+      });
       document.getElementById('btnEnterQuiet').addEventListener('click', () => dismissWelcome(false));
 
       document.getElementById('inputGreeting').addEventListener('input', (e) => {
